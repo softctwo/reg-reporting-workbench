@@ -1,6 +1,17 @@
-# RegPilot · 监管报送项目实施工作台（SDD v4.0 规范驱动版）
+# RegPilot · 监管报送项目实施工作台（SDD v5.0 规范驱动版）
 
 面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构。
+
+## v5.0 生产级最后一公里能力
+- **标准监管报送报文生成 & 终极格式质检**：一键产出 EAST 5.0 `|$|` 分隔 `.txt` + SHA256 `manifest.xml` + 1104 `G01.xml` + 人行金数 `DKMX.csv` 标准报送压缩包 (`.zip`)，内置分隔符污染、空值与 GB18030/UTF-8 编码质检。
+- **外部目标库 Schema 嗅探 & Mapping-to-DB 探活校验**：支持内置 DuckDB / 外部 SQLite / PostgreSQL(达梦PG兼容) 物理表结构嗅探，自动核验 IT-Mapping 源表与源字段真实存在性。
+- **多项目空间管理 & 实施缺陷工单闭环看板**：支持多银行项目空间切换与四状态工单流转（待定位 → 研发修复 → 待行方确认 → 已闭环），持久化至 SQLite 并自动汇总入项目周报。
+- **Docker Compose 私有化容器部署 & Electron 桌面打包**：内置 `docker-compose.yml`（支持 Nginx SSE 零缓冲反代）与 `electron-builder` macOS/Windows 打包配置。
+
+### Docker Compose 一键私有化部署
+```bash
+docker compose up --build -d
+```
 
 ## v3.0 / v4.0 企业级实战能力
 - **企业级真实 IT-Mapping 目录引擎（本地挂载 · 隐私不出本机）**：秒级解析百张 17~19 列银行生产级 RDM Mapping CSV、`代码目录.csv`、`DS字典映射.csv` 与 `预约访谈*.csv`，生成跨制度引用矩阵与字段覆盖率。

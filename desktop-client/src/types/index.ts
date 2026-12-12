@@ -1,8 +1,10 @@
 export type ModuleId =
   | 'overview'
   | 'workflow_dag'
-  | 'sql_console'
   | 'enterprise_mappings'
+  | 'sql_console'
+  | 'ticket_board'
+  | 'packet_db'
   | 'policy'
   | 'metadata'
   | 'etl'

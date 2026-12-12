@@ -11,10 +11,13 @@ from app.api.routes import register_routes
 from app.core.audit import AuditLedger
 from app.core.hitl import HitlGateManager
 from app.core.llm_engine import DualModeLlmEngine
+from app.core.project_tickets import ProjectTicketManager
 from app.core.spec_loader import SpecRegistry
 from app.core.state_store import StateStore
+from app.sandbox.db_connector import ExternalDbConnector
 from app.sandbox.etl_synth import EtlSynthEngine
 from app.sandbox.mapping_catalog import MappingCatalogEngine
+from app.sandbox.packet_builder import RegulatoryPacketBuilder
 from app.sandbox.reconcile import ReconciliationEngine
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
@@ -34,6 +37,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     ssh = SshDeployEngine(audit)
     sql_console = SqlSandboxConsole(warehouse, audit)
     mapping_catalog = MappingCatalogEngine(state_store=state_store)
+    db_connector = ExternalDbConnector(warehouse)
+    packet_builder = RegulatoryPacketBuilder(warehouse)
+    project_tickets = ProjectTicketManager(state_store)
     orchestrator = MasterOrchestrator(
         specs=specs,
         warehouse=warehouse,
@@ -44,6 +50,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
         audit=audit,
         llm=llm,
         mapping_catalog=mapping_catalog,
+        project_tickets=project_tickets,
     )
     dag_engine = PolicyToDeployDagEngine(orchestrator)
 
@@ -82,6 +89,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "sql_console": sql_console,
                 "dag_engine": dag_engine,
                 "mapping_catalog": mapping_catalog,
+                "db_connector": db_connector,
+                "packet_builder": packet_builder,
+                "project_tickets": project_tickets,
             }
         )
     )

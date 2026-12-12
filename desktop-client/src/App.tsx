@@ -10,6 +10,8 @@ import { OverviewView } from './views/OverviewView';
 import { WorkflowDagView } from './views/WorkflowDagView';
 import { EnterpriseMappingView } from './views/EnterpriseMappingView';
 import { SqlConsoleView } from './views/SqlConsoleView';
+import { TicketBoardView } from './views/TicketBoardView';
+import { PacketAndDbView } from './views/PacketAndDbView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -151,6 +153,8 @@ export default function App() {
           )}
           {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
           {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}
+          {activeModule === 'ticket_board' && <TicketBoardView refreshKey={refreshKey} onRefreshAll={refreshGlobal} />}
+          {activeModule === 'packet_db' && <PacketAndDbView refreshKey={refreshKey} />}
           {activeModule === 'sql_console' && <SqlConsoleView />}
           {activeModule === 'policy' && <PolicyView onRunAgent={handleRunAgent} />}
           {activeModule === 'metadata' && <MetadataView onRunAgent={handleRunAgent} />}

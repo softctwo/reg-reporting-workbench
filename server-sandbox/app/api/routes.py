@@ -83,6 +83,29 @@ class AdoptMappingsBody(BaseModel):
     items: list[Dict[str, Any]]
 
 
+class DbProbeBody(BaseModel):
+    db_type: str = "sandbox_duckdb"
+    dsn: str = ""
+
+
+class CreateProjectBody(BaseModel):
+    name: str
+    bank_type: str = "商业银行"
+    regimes: list[str] = ["1104", "EAST 5.0"]
+
+
+class CreateTicketBody(BaseModel):
+    title: str
+    category: str = "质量测试缺陷"
+    severity: str = "MEDIUM"
+    owner: str = "实施顾问"
+    ref_key: str = ""
+
+
+class TicketStatusBody(BaseModel):
+    status: str
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -113,6 +136,9 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     sql_console = ctx["sql_console"]
     dag_engine = ctx["dag_engine"]
     mapping_catalog = ctx["mapping_catalog"]
+    db_connector = ctx["db_connector"]
+    packet_builder = ctx["packet_builder"]
+    project_tickets = ctx["project_tickets"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -561,5 +587,75 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.get("/mapping-catalog/impact")
     def analyze_catalog_impact(query: str = "") -> Dict[str, Any]:
         return mapping_catalog.analyze_source_impact(query)
+
+    # --- v5.0: External DB Schema Probe, Submission Packet Builder & Multi-Project Tickets ---
+
+    @r.post("/db/introspect")
+    def db_introspect(body: DbProbeBody) -> Dict[str, Any]:
+        try:
+            return db_connector.introspect_schema(db_type=body.db_type, dsn=body.dsn)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.post("/db/verify-mappings")
+    def db_verify_mappings(body: DbProbeBody) -> Dict[str, Any]:
+        try:
+            res = db_connector.verify_mappings_against_db(db_type=body.db_type, dsn=body.dsn)
+            audit.record("02_metadata_analyst", "DB_SCHEMA_VERIFY", res["target"], "SUCCESS", {"pass_rate": res["pass_rate_pct"]})
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/packets/preflight")
+    def packets_preflight() -> Dict[str, Any]:
+        return packet_builder.run_packet_preflight()
+
+    @r.get("/packets/export.zip")
+    def packets_export(org_code: str = "C5007831000017", report_date: str = "20261231") -> Response:
+        payload = packet_builder.build_submission_zip(org_code=org_code, report_date=report_date)
+        audit.record("10_delivery_doc_writer", "EXPORT_REG_PACKET_ZIP", f"{org_code}_{report_date}", "SUCCESS", {"bytes": len(payload)})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="RegPilot_Submission_{org_code}_{report_date}.zip"'},
+        )
+
+    @r.get("/projects")
+    def list_projects() -> Dict[str, Any]:
+        return project_tickets.list_projects()
+
+    @r.post("/projects")
+    def create_project(body: CreateProjectBody) -> Dict[str, Any]:
+        proj = project_tickets.create_project(body.name, body.bank_type, body.regimes)
+        audit.record("desktop-user", "CREATE_PROJECT", proj["name"], "SUCCESS", {"id": proj["id"]})
+        return {"project": proj}
+
+    @r.post("/projects/{project_id}/switch")
+    def switch_project(project_id: str) -> Dict[str, Any]:
+        try:
+            return project_tickets.switch_project(project_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/tickets")
+    def list_tickets() -> Dict[str, Any]:
+        return project_tickets.list_tickets()
+
+    @r.post("/tickets")
+    def create_ticket(body: CreateTicketBody) -> Dict[str, Any]:
+        t = project_tickets.create_ticket(body.title, body.category, body.severity, body.owner, body.ref_key)
+        audit.record("desktop-user", "CREATE_TICKET", t["id"], "OPEN", {"title": t["title"]})
+        return {"ticket": t}
+
+    @r.put("/tickets/{ticket_id}/status")
+    def update_ticket(ticket_id: str, body: TicketStatusBody) -> Dict[str, Any]:
+        try:
+            t = project_tickets.update_ticket_status(ticket_id, body.status)
+            audit.record("desktop-user", "UPDATE_TICKET", ticket_id, body.status, {})
+            return {"ticket": t}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     return r

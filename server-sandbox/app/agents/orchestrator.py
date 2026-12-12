@@ -27,6 +27,7 @@ class MasterOrchestrator:
         audit: AuditLedger,
         llm: DualModeLlmEngine,
         mapping_catalog: Optional[Any] = None,
+        project_tickets: Optional[Any] = None,
     ) -> None:
         self.specs = specs
         self.wh = warehouse
@@ -37,6 +38,7 @@ class MasterOrchestrator:
         self.audit = audit
         self.llm = llm
         self.mapping_catalog = mapping_catalog
+        self.project_tickets = project_tickets
 
     def build_delivery_document(self, doc_type: str) -> Dict[str, Any]:
         qa = self.recon.run_quality_tests()
@@ -163,6 +165,12 @@ class MasterOrchestrator:
                 f"共纳管 **{cs['total_tables']}** 张 RDM 业务表（累计 **{cs['total_fields']}** 个字段），"
                 f"当前已完成源表/加工逻辑映射 **{cs['total_mapped_fields']}** 个字段（整体覆盖率 **{cs['overall_coverage_pct']}%**），"
                 f"同步加载 **{cs['code_tables_loaded']}** 套监管码表及 **{cs['total_interviews']}** 场业务访谈记录。"
+            )
+        if self.project_tickets:
+            tk = self.project_tickets.list_tickets()
+            catalog_section += (
+                f"\n6. **缺陷整改工单闭环进度**：共登记 **{tk['total']}** 张实施工单，"
+                f"已闭环 **{tk['closed']}** 张（闭环率 **{tk['closure_rate_pct']}%**）。"
             )
         md = f"""# 监管报送项目实施周报（{week_label}）
 

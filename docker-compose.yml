@@ -1,0 +1,25 @@
+services:
+  server-sandbox:
+    build:
+      context: .
+      dockerfile: server-sandbox/Dockerfile
+    container_name: regpilot-server-sandbox
+    ports:
+      - "8000:8000"
+    volumes:
+      - regpilot_state:/workspace/server-sandbox
+    restart: unless-stopped
+
+  desktop-client:
+    build:
+      context: .
+      dockerfile: desktop-client/Dockerfile
+    container_name: regpilot-desktop-client
+    ports:
+      - "5173:80"
+    depends_on:
+      - server-sandbox
+    restart: unless-stopped
+
+volumes:
+  regpilot_state:
