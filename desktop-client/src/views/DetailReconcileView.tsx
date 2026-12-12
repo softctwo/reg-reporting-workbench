@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, Microscope } from 'lucide-react';
+import { Sparkles, Microscope, Download, Upload } from 'lucide-react';
 import { apiGet } from '../api/client';
 
 interface Props {
@@ -10,10 +10,36 @@ interface Props {
 
 export function DetailReconcileView({ refreshKey, onRunAgent, onOpenAttribution }: Props) {
   const [data, setData] = useState<any>(null);
+  const [mode, setMode] = useState<'sandbox' | 'upload'>('sandbox');
+  const [leftFile, setLeftFile] = useState<File | null>(null);
+  const [rightFile, setRightFile] = useState<File | null>(null);
+  const [keyCol, setKeyCol] = useState('');
+  const [valCol, setValCol] = useState('');
+  const [uploadResult, setUploadResult] = useState<any>(null);
+  const [uploadErr, setUploadErr] = useState('');
 
   useEffect(() => {
     apiGet('/api/sandbox/reconcile/detail').then(setData);
   }, [refreshKey]);
+
+  const handleUploadCompare = async () => {
+    if (!leftFile || !rightFile) {
+      setUploadErr('请选择左右两份本地 CSV 或 Excel (.xlsx) 文件。');
+      return;
+    }
+    setUploadErr('');
+    const fd = new FormData();
+    fd.append('left_file', leftFile);
+    fd.append('right_file', rightFile);
+    fd.append('key_col', keyCol);
+    fd.append('value_col', valCol);
+    const res = await fetch('/api/sandbox/reconcile/upload-compare', { method: 'POST', body: fd });
+    if (!res.ok) {
+      setUploadErr(await res.text());
+      return;
+    }
+    setUploadResult(await res.json());
+  };
 
   if (!data) return <div className="p-6 text-sm text-slate-500">正在执行 DuckDB 主键级全量明细对账...</div>;
 
@@ -26,14 +52,77 @@ export function DetailReconcileView({ refreshKey, onRunAgent, onOpenAttribution 
             左表：{data.left_table} ｜ 右表：{data.right_table}
           </p>
         </div>
-        <button
-          onClick={() => onRunAgent('06_detail_reconciler')}
-          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          调用 06 明细比对 Agent
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMode(mode === 'sandbox' ? 'upload' : 'sandbox')}
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-indigo-600" />
+            {mode === 'sandbox' ? '切换：上传本地 CSV/Excel 动态比对' : '返回：沙箱内置明细对账'}
+          </button>
+          <a
+            href="/api/sandbox/reconcile/detail/export.xlsx"
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-medium flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            导出差异 Excel
+          </a>
+          <button
+            onClick={() => onRunAgent('06_detail_reconciler')}
+            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            调用 06 明细比对 Agent
+          </button>
+        </div>
       </div>
+
+      {mode === 'upload' && (
+        <div className="bg-white rounded-xl border border-indigo-200 p-4 space-y-3 text-xs">
+          <div className="font-semibold text-indigo-900">上传两份本地报表/明细文件（CSV 或 Excel .xlsx）在服务端 DuckDB 动态执行 Full Outer Join 对账</div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+            <input type="file" accept=".csv,.xlsx" onChange={(e) => setLeftFile(e.target.files?.[0] || null)} className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50" />
+            <input type="file" accept=".csv,.xlsx" onChange={(e) => setRightFile(e.target.files?.[0] || null)} className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50" />
+            <input value={keyCol} onChange={(e) => setKeyCol(e.target.value)} placeholder="主键列名（留空自动取第1列）" className="border border-slate-200 rounded px-2.5 py-1.5" />
+            <input value={valCol} onChange={(e) => setValCol(e.target.value)} placeholder="比对数值列名（留空自动取第2列）" className="border border-slate-200 rounded px-2.5 py-1.5" />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-rose-600">{uploadErr}</span>
+            <button onClick={handleUploadCompare} className="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer">
+              开始 DuckDB 动态对账
+            </button>
+          </div>
+          {uploadResult && (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="font-semibold text-slate-800">
+                对账结果（主键：{uploadResult.key_column}，比对列：{uploadResult.value_column}）：共 {uploadResult.total_rows} 行，一致 {uploadResult.matched_count} 行，差异 {uploadResult.diff_count} 行（一致率 {uploadResult.match_rate_pct}%）
+              </div>
+              <table className="w-full text-xs border border-slate-200">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="text-left py-1.5 px-2.5">主键</th>
+                    <th className="text-right py-1.5 px-2.5">左表值</th>
+                    <th className="text-right py-1.5 px-2.5">右表值</th>
+                    <th className="text-right py-1.5 px-2.5">差额</th>
+                    <th className="text-left py-1.5 px-2.5">状态</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {uploadResult.rows.map((r: any) => (
+                    <tr key={r.key_val} className={r.diff_type !== 'MATCHED' ? 'bg-rose-50/50' : ''}>
+                      <td className="py-1.5 px-2.5 font-mono">{r.key_val}</td>
+                      <td className="py-1.5 px-2.5 text-right font-mono">{r.left_raw || '-'}</td>
+                      <td className="py-1.5 px-2.5 text-right font-mono">{r.right_raw || '-'}</td>
+                      <td className="py-1.5 px-2.5 text-right font-mono">{r.delta ?? '-'}</td>
+                      <td className="py-1.5 px-2.5 font-mono">{r.diff_type}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200">

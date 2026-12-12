@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents.orchestrator import MasterOrchestrator
+from app.agents.workflow_dag import PolicyToDeployDagEngine
 from app.api.routes import register_routes
 from app.core.audit import AuditLedger
 from app.core.hitl import HitlGateManager
@@ -12,6 +13,7 @@ from app.core.llm_engine import DualModeLlmEngine
 from app.core.spec_loader import SpecRegistry
 from app.sandbox.etl_synth import EtlSynthEngine
 from app.sandbox.reconcile import ReconciliationEngine
+from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
 from app.sandbox.warehouse import SandboxWarehouse
 
@@ -26,6 +28,7 @@ def create_app() -> FastAPI:
     etl = EtlSynthEngine(warehouse)
     recon = ReconciliationEngine(warehouse)
     ssh = SshDeployEngine(audit)
+    sql_console = SqlSandboxConsole(warehouse, audit)
     orchestrator = MasterOrchestrator(
         specs=specs,
         warehouse=warehouse,
@@ -36,6 +39,7 @@ def create_app() -> FastAPI:
         audit=audit,
         llm=llm,
     )
+    dag_engine = PolicyToDeployDagEngine(orchestrator)
 
     audit.record(
         actor="system",
@@ -69,6 +73,8 @@ def create_app() -> FastAPI:
                 "audit": audit,
                 "llm": llm,
                 "orchestrator": orchestrator,
+                "sql_console": sql_console,
+                "dag_engine": dag_engine,
             }
         )
     )

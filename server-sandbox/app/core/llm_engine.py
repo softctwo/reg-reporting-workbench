@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 import httpx
 
 
 class DualModeLlmEngine:
-    """Supports built-in deterministic domain reasoning + optional real OpenAI-compatible LLM enhancement."""
+    """Supports built-in deterministic domain reasoning + OpenAI-compatible multi-turn Tool Calling."""
 
     def __init__(self) -> None:
         self.mode: str = "builtin_domain"  # builtin_domain | openai_compatible
@@ -80,3 +80,61 @@ class DualModeLlmEngine:
                 return content.strip() or fallback_summary
         except Exception:
             return f"{fallback_summary}\n\n（注：外部 LLM 接口调用超时或鉴权失败，已自动降级为内置高保真领域推演结论）"
+
+    def run_tool_calling_loop(
+        self,
+        system_prompt: str,
+        user_goal: str,
+        tool_schemas: List[Dict[str, Any]],
+        tool_executor: Callable[[str, Dict[str, Any]], Dict[str, Any]],
+        max_turns: int = 3,
+    ) -> Optional[Dict[str, Any]]:
+        """Executes a real OpenAI-compatible multi-turn Function Calling loop when configured."""
+        if self.mode != "openai_compatible" or not self.api_key or not tool_schemas:
+            return None
+
+        messages: List[Dict[str, Any]] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_goal},
+        ]
+        trace: List[Dict[str, Any]] = []
+        try:
+            with httpx.Client(timeout=25.0) as client:
+                for _ in range(max_turns):
+                    resp = client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {self.api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": self.model,
+                            "temperature": 0.1,
+                            "messages": messages,
+                            "tools": tool_schemas,
+                            "tool_choice": "auto",
+                        },
+                    )
+                    resp.raise_for_status()
+                    msg = resp.json()["choices"][0]["message"]
+                    messages.append(msg)
+                    tool_calls = msg.get("tool_calls") or []
+                    if not tool_calls:
+                        return {"content": msg.get("content", ""), "trace": trace}
+
+                    for tc in tool_calls:
+                        fn_name = tc["function"]["name"]
+                        fn_args = json.loads(tc["function"].get("arguments") or "{}")
+                        obs = tool_executor(fn_name, fn_args)
+                        trace.append({"tool": fn_name, "args": fn_args, "observation": obs})
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc["id"],
+                                "content": json.dumps(obs, ensure_ascii=False)[:3000],
+                            }
+                        )
+            return {"content": messages[-1].get("content", ""), "trace": trace}
+        except Exception:
+            return None
+

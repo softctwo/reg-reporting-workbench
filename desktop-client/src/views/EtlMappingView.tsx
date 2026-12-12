@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DatabaseZap, Sparkles, Play, CheckCircle2, XCircle, ShieldAlert } from 'lucide-react';
+import { DatabaseZap, Sparkles, Play, CheckCircle2, XCircle, ShieldAlert, Download, GitCompare } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
 import type { HitlRequest } from '../types';
 
@@ -16,6 +16,8 @@ export function EtlMappingView({ refreshKey, hitlRequests, onRefreshAll, onRunAg
   const [preview, setPreview] = useState<any>(null);
   const [execResult, setExecResult] = useState<any>(null);
   const [msg, setMsg] = useState<string>('');
+  const [editExpr, setEditExpr] = useState<string>('');
+  const [diffPreview, setDiffPreview] = useState<any>(null);
 
   useEffect(() => {
     apiGet<{ mappings: any[] }>('/api/workspace/mappings').then((res) => setMappings(res.mappings));
@@ -24,8 +26,19 @@ export function EtlMappingView({ refreshKey, hitlRequests, onRefreshAll, onRunAg
   useEffect(() => {
     if (selectedId) {
       apiGet(`/api/sandbox/etl/${selectedId}?use_recommended=true`).then(setPreview).catch(console.error);
+      const cur = mappings.find((m) => m.id === selectedId);
+      if (cur) setEditExpr(cur.transform_expr);
+      setDiffPreview(null);
     }
-  }, [selectedId, refreshKey]);
+  }, [selectedId, refreshKey, mappings]);
+
+  const handlePreviewDiff = async () => {
+    const res = await apiPost<any>('/api/sandbox/etl/preview-diff', {
+      mapping_id: selectedId,
+      candidate_expr: editExpr,
+    });
+    setDiffPreview(res);
+  };
 
   const approvedToken = hitlRequests.find(
     (r) =>
@@ -58,6 +71,13 @@ export function EtlMappingView({ refreshKey, hitlRequests, onRefreshAll, onRunAg
           <p className="text-xs text-slate-500 mt-0.5">读取 IT-Mapping 自动生成 SQL，构造边界合成测试数据试跑；写入沙箱 RDM/RPT 强制受 HITL 门禁保护</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="/api/workspace/mappings/export.xlsx"
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-medium flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            导出 Excel
+          </a>
           <button
             onClick={() => onRunAgent('03_etl_synth_engineer', { mapping_id: selectedId })}
             className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
@@ -128,7 +148,51 @@ export function EtlMappingView({ refreshKey, hitlRequests, onRefreshAll, onRunAg
       </div>
 
       {preview && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                <GitCompare className="w-4 h-4 text-indigo-600" />
+                IT-Mapping 表达式在线编辑与 DuckDB 沙箱 Dry-Run Diff ({selectedId})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    const cur = mappings.find((m) => m.id === selectedId);
+                    if (cur) setEditExpr(cur.recommended_expr);
+                  }}
+                  className="px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                >
+                  一键填入 AI 推荐修复式
+                </button>
+                <button
+                  onClick={handlePreviewDiff}
+                  className="px-3 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                >
+                  沙箱试跑并对比 SQL Diff
+                </button>
+              </div>
+            </div>
+            <textarea
+              value={editExpr}
+              onChange={(e) => setEditExpr(e.target.value)}
+              rows={2}
+              className="w-full font-mono text-xs border border-slate-200 rounded-lg p-2.5 bg-slate-50"
+            />
+            {diffPreview && (
+              <div className={`p-3 rounded-lg border text-xs ${diffPreview.valid ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+                {diffPreview.valid ? (
+                  <div>
+                    <strong>Dry-Run 试跑通过：</strong> 预览 {diffPreview.rows_previewed} 行 · 含空值行数 {diffPreview.null_rows_count} · 耗时 {diffPreview.elapsed_ms} ms
+                  </div>
+                ) : (
+                  <div><strong>SQL 语法校验失败：</strong> {diffPreview.error}</div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="flex items-center gap-1.5 font-semibold text-sky-400">
@@ -179,6 +243,7 @@ export function EtlMappingView({ refreshKey, hitlRequests, onRefreshAll, onRunAg
               ))}
             </div>
           </div>
+        </div>
         </div>
       )}
     </div>

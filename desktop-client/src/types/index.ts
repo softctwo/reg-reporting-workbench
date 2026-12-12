@@ -1,5 +1,7 @@
 export type ModuleId =
   | 'overview'
+  | 'workflow_dag'
+  | 'sql_console'
   | 'policy'
   | 'metadata'
   | 'etl'

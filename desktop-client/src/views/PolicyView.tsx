@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, Sparkles, Tag } from 'lucide-react';
+import { FileText, Sparkles, Tag, Upload, Plus } from 'lucide-react';
 import { apiGet } from '../api/client';
 
 interface Props {
@@ -9,13 +9,44 @@ interface Props {
 export function PolicyView({ onRunAgent }: Props) {
   const [policies, setPolicies] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [showImport, setShowImport] = useState(false);
+  const [impTitle, setImpTitle] = useState('');
+  const [impText, setImpText] = useState('');
+  const [impFile, setImpFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
 
-  useEffect(() => {
+  const loadPolicies = () => {
     apiGet<{ policies: any[] }>('/api/workspace/policies').then((res) => {
       setPolicies(res.policies);
-      if (res.policies.length > 0) setSelectedId(res.policies[0].id);
+      if (res.policies.length > 0 && !selectedId) setSelectedId(res.policies[0].id);
     });
+  };
+
+  useEffect(() => {
+    loadPolicies();
   }, []);
+
+  const handleImport = async () => {
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', impTitle);
+      fd.append('raw_text', impText);
+      fd.append('regime', '1104 / EAST 5.0 / 人行金数');
+      if (impFile) fd.append('file', impFile);
+      const res = await fetch('/api/workspace/policies/import', { method: 'POST', body: fd });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setPolicies((prev) => [data.policy, ...prev]);
+      setSelectedId(data.policy.id);
+      setShowImport(false);
+      setImpTitle('');
+      setImpText('');
+      setImpFile(null);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const current = policies.find((p) => p.id === selectedId);
 
@@ -26,14 +57,64 @@ export function PolicyView({ onRunAgent }: Props) {
           <h2 className="text-lg font-bold text-slate-900">01 监管发文解读工作区</h2>
           <p className="text-xs text-slate-500 mt-0.5">对照红头文件原文与 AI 结构化变更条款，自动识别受影响的 1104 / EAST 5.0 / 人行金数报送表</p>
         </div>
-        <button
-          onClick={() => onRunAgent('01_policy_interpreter', { policy_id: selectedId })}
-          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          调用 01 发文解读 Agent
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowImport((v) => !v)}
+            className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-indigo-600" />
+            导入本地发文 (.docx/.txt)
+          </button>
+          <button
+            onClick={() => onRunAgent('01_policy_interpreter', { policy_id: selectedId })}
+            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            调用 01 发文解读 Agent
+          </button>
+        </div>
       </div>
+
+      {showImport && (
+        <div className="bg-white rounded-xl border border-indigo-200 p-4 space-y-3 text-xs shadow-xs">
+          <div className="font-semibold text-indigo-900 flex items-center gap-1.5">
+            <Plus className="w-4 h-4" /> 上传本地监管红头文件（Word .docx / TXT / Markdown）或直接粘贴原文
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              value={impTitle}
+              onChange={(e) => setImpTitle(e.target.value)}
+              placeholder="发文标题（留空则自动按文件名识别）"
+              className="border border-slate-200 rounded-md px-3 py-1.5"
+            />
+            <input
+              type="file"
+              accept=".docx,.txt,.md"
+              onChange={(e) => setImpFile(e.target.files?.[0] || null)}
+              className="border border-slate-200 rounded-md px-3 py-1 bg-slate-50"
+            />
+          </div>
+          <textarea
+            value={impText}
+            onChange={(e) => setImpText(e.target.value)}
+            rows={3}
+            placeholder="或者直接粘贴监管发文条文内容，如：金规〔2026〕108号 一、严禁..."
+            className="w-full border border-slate-200 rounded-md p-2.5"
+          />
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setShowImport(false)} className="px-3 py-1.5 rounded border border-slate-200 text-slate-600 cursor-pointer">
+              取消
+            </button>
+            <button
+              onClick={handleImport}
+              disabled={importing}
+              className="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+            >
+              {importing ? '解析中...' : '解析并纳入项目上下文'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex gap-2">
         {policies.map((p) => (

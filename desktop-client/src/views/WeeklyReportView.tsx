@@ -46,12 +46,19 @@ export function WeeklyReportView({ refreshKey, onRunAgent }: Props) {
             <Sparkles className="w-3.5 h-3.5" />
             调用 11 周报 Agent
           </button>
+          <a
+            href={`/api/docs/weekly/export?week_label=${encodeURIComponent(weekLabel)}&format=docx`}
+            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            导出 Word (.docx)
+          </a>
           <button
             onClick={handleDownload}
             className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            导出周报
+            导出 MD
           </button>
         </div>
       </div>

@@ -22,6 +22,8 @@ export function DeployOpsView({ refreshKey, hitlRequests, onRefreshAll, onRunAge
   const [realUser, setRealUser] = useState('root');
   const [realPassword, setRealPassword] = useState('');
   const [realCmd, setRealCmd] = useState("uname -a && uptime && df -h / | tail -n 1");
+  const [faultInject, setFaultInject] = useState<'none' | 'port_conflict' | 'disk_full' | 'flyway_checksum'>('none');
+  const [scriptsBundle, setScriptsBundle] = useState<{ deploy_sh: string; ansible_playbook: string } | null>(null);
   const [termLines, setTermLines] = useState<string[]>([
     '$ RegPilot SSH & One-Click Deployment Sandbox Ready.',
     '$ 安全规范：所有远程主机变更必须先发起 Agent 预检并在右侧桌面端 HITL 签批后方可执行。',
@@ -62,6 +64,7 @@ export function DeployOpsView({ refreshKey, hitlRequests, onRefreshAll, onRunAge
           host_id: selectedHost,
           package_version: packageVersion,
           hitl_token: approvedDeployToken,
+          fault_inject: faultInject,
           ssh_override: useRealSsh && realHost
             ? {
                 host: realHost,
@@ -194,14 +197,35 @@ export function DeployOpsView({ refreshKey, hitlRequests, onRefreshAll, onRunAge
           </div>
 
           <div className="flex items-center gap-3">
+            <select
+              value={faultInject}
+              onChange={(e) => setFaultInject(e.target.value as any)}
+              className="border border-slate-200 rounded-md px-2 py-1 text-xs bg-slate-50 text-slate-700"
+              title="故障注入与AI自愈演练"
+            >
+              <option value="none">正常部署模式</option>
+              <option value="port_conflict">故障演练：8080端口冲突</option>
+              <option value="disk_full">故障演练：备份盘空间满</option>
+              <option value="flyway_checksum">故障演练：Flyway校验冲突</option>
+            </select>
+            <button
+              onClick={() =>
+                apiGet<{ deploy_sh: string; ansible_playbook: string }>(
+                  `/api/deploy/scripts/${selectedHost}?package_version=${encodeURIComponent(packageVersion)}`
+                ).then(setScriptsBundle)
+              }
+              className="px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+            >
+              生成 deploy.sh / Ansible
+            </button>
             <input
               value={packageVersion}
               onChange={(e) => setPackageVersion(e.target.value)}
-              className="border border-slate-200 rounded-md px-2.5 py-1 font-mono text-xs w-56"
+              className="border border-slate-200 rounded-md px-2.5 py-1 font-mono text-xs w-52"
             />
             <label className="flex items-center gap-1.5 text-slate-600 cursor-pointer">
               <input type="checkbox" checked={useRealSsh} onChange={(e) => setUseRealSsh(e.target.checked)} />
-              切换真实 Linux SSH 主机 (Paramiko)
+              真实 SSH (Paramiko)
             </label>
           </div>
         </div>
@@ -241,6 +265,19 @@ export function DeployOpsView({ refreshKey, hitlRequests, onRefreshAll, onRunAge
           {termLines.join('\n')}
         </pre>
       </div>
+
+      {scriptsBundle && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100">
+            <div className="text-xs font-mono text-sky-400 mb-2">自动生成：deploy.sh ({selectedHost})</div>
+            <pre className="text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-60">{scriptsBundle.deploy_sh}</pre>
+          </div>
+          <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100">
+            <div className="text-xs font-mono text-amber-400 mb-2">自动生成：ansible-playbook.yml ({selectedHost})</div>
+            <pre className="text-[11px] font-mono text-sky-200 overflow-x-auto max-h-60">{scriptsBundle.ansible_playbook}</pre>
+          </div>
+        </div>
+      )}
 
       {history.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">

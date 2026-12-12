@@ -1,5 +1,7 @@
 import {
   LayoutDashboard,
+  GitBranch,
+  Terminal,
   FileText,
   Network,
   DatabaseZap,
@@ -29,8 +31,12 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: '项目总览',
-    items: [{ id: 'overview', label: '实施总览驾驶舱', icon: LayoutDashboard }],
+    title: '项目总览与编排',
+    items: [
+      { id: 'overview', label: '实施总览驾驶舱', icon: LayoutDashboard },
+      { id: 'workflow_dag', label: '端到端 DAG 编排流水线', agentBadge: 'DAG', icon: GitBranch },
+      { id: 'sql_console', label: '沙箱 SQL 探查台', agentBadge: 'SQL', icon: Terminal },
+    ],
   },
   {
     title: '01 需求与业务分析',

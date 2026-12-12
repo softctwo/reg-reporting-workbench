@@ -7,6 +7,8 @@ import { CopilotPanel } from './components/CopilotPanel';
 import { SpecBrowserModal } from './components/SpecBrowserModal';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { OverviewView } from './views/OverviewView';
+import { WorkflowDagView } from './views/WorkflowDagView';
+import { SqlConsoleView } from './views/SqlConsoleView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -146,6 +148,8 @@ export default function App() {
           {activeModule === 'overview' && (
             <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
           )}
+          {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
+          {activeModule === 'sql_console' && <SqlConsoleView />}
           {activeModule === 'policy' && <PolicyView onRunAgent={handleRunAgent} />}
           {activeModule === 'metadata' && <MetadataView onRunAgent={handleRunAgent} />}
           {activeModule === 'etl' && (

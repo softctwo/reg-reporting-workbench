@@ -47,6 +47,13 @@ export function DeliveryDocsView({ refreshKey, onRunAgent }: Props) {
             <Sparkles className="w-3.5 h-3.5" />
             AI 重新汇编文档
           </button>
+          <a
+            href={`/api/docs/delivery/${docType}/export?format=docx`}
+            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            导出 Word (.docx)
+          </a>
           <button
             onClick={handleDownload}
             className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"

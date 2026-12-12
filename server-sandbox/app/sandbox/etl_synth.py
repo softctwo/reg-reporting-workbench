@@ -141,3 +141,48 @@ class EtlSynthEngine:
             "sample_rows": rows[:6],
             "sql_code": generated["sql_code"],
         }
+
+    def preview_mapping_diff(self, mapping_id: str, candidate_expr: str) -> Dict[str, Any]:
+        """Generates before/after SQL diff and executes candidate expression dry-run in DuckDB."""
+        mapping = next((m for m in self.wh.mappings if m["id"] == mapping_id), None)
+        if not mapping:
+            raise KeyError(f"Unknown mapping_id: {mapping_id}")
+
+        before_sql = self.generate_etl_sql(mapping_id, use_recommended=False)["sql_code"]
+        orig_expr = mapping["transform_expr"]
+        mapping["transform_expr"] = candidate_expr
+        try:
+            after_sql = self.generate_etl_sql(mapping_id, use_recommended=False)["sql_code"]
+            t0 = time.perf_counter()
+            rows = self.wh.query_dicts(after_sql.rstrip(";"))
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            null_count = sum(1 for r in rows if any(v is None for v in r.values()))
+            return {
+                "mapping_id": mapping_id,
+                "valid": True,
+                "before_expr": orig_expr,
+                "after_expr": candidate_expr,
+                "before_sql": before_sql,
+                "after_sql": after_sql,
+                "rows_previewed": len(rows),
+                "null_rows_count": null_count,
+                "elapsed_ms": elapsed_ms,
+                "sample_rows": rows[:5],
+            }
+        except Exception as exc:
+            return {
+                "mapping_id": mapping_id,
+                "valid": False,
+                "error": str(exc),
+                "before_expr": orig_expr,
+                "after_expr": candidate_expr,
+                "before_sql": before_sql,
+                "after_sql": "",
+                "rows_previewed": 0,
+                "null_rows_count": 0,
+                "elapsed_ms": 0,
+                "sample_rows": [],
+            }
+        finally:
+            mapping["transform_expr"] = orig_expr
+

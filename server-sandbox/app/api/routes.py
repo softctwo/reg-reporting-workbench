@@ -3,9 +3,18 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
+
+from app.sandbox.office_io import (
+    compare_uploaded_tables,
+    export_detail_diffs_to_xlsx,
+    export_mappings_to_xlsx,
+    extract_text_from_upload,
+    parse_policy_document,
+    render_markdown_to_docx,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -45,6 +54,25 @@ class DeployExecuteBody(BaseModel):
     package_version: str = "reg-platform-v5.4.2-2026Q4"
     hitl_token: Optional[str] = None
     ssh_override: Optional[Dict[str, Any]] = None
+    fault_inject: str = "none"
+
+
+class MappingDiffBody(BaseModel):
+    mapping_id: str
+    candidate_expr: str
+
+
+class SqlConsoleBody(BaseModel):
+    sql: str
+    mask_pii: bool = True
+    limit: int = 50
+
+
+class DagRunBody(BaseModel):
+    start_step: int = 1
+    pause_on_hitl: bool = True
+    mapping_id: str = "IT-MAP-002"
+    host_id: str = "PROD-REG-APP-02"
 
 
 class RollbackBody(BaseModel):
@@ -74,6 +102,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     audit = ctx["audit"]
     llm = ctx["llm"]
     orch = ctx["orchestrator"]
+    sql_console = ctx["sql_console"]
+    dag_engine = ctx["dag_engine"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -249,6 +279,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
                 host_id=body.host_id,
                 package_version=body.package_version,
                 ssh_override=body.ssh_override,
+                fault_inject=body.fault_inject,
             ):
                 yield _sse_line(evt)
 
@@ -276,5 +307,154 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             return llm.configure(body.mode, body.base_url, body.api_key, body.model)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    # --- v2.0 Direction A: Real Office File Loop (Import / Dynamic Diff / Docx & Xlsx Export) ---
+
+    @r.post("/workspace/policies/import")
+    async def import_policy(
+        title: str = Form(""),
+        raw_text: str = Form(""),
+        regime: str = Form("1104 / EAST 5.0"),
+        file: Optional[UploadFile] = File(None),
+    ) -> Dict[str, Any]:
+        content_text = raw_text.strip()
+        final_title = title.strip()
+        if file is not None:
+            raw_bytes = await file.read()
+            content_text = extract_text_from_upload(file.filename or "policy.txt", raw_bytes)
+            if not final_title:
+                final_title = (file.filename or "导入监管发文").rsplit(".", 1)[0]
+        if not content_text:
+            raise HTTPException(status_code=400, detail="请上传文件或粘贴监管发文内容。")
+        policy = parse_policy_document(final_title, content_text, regime)
+        wh.policies.insert(0, policy)
+        audit.record("desktop-user", "IMPORT_POLICY", policy["doc_no"], "SUCCESS", {"clauses": len(policy["clauses"])})
+        return {"policy": policy}
+
+    @r.post("/sandbox/etl/preview-diff")
+    def preview_mapping_diff(body: MappingDiffBody) -> Dict[str, Any]:
+        try:
+            return etl.preview_mapping_diff(body.mapping_id, body.candidate_expr)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/sandbox/reconcile/upload-compare")
+    async def upload_compare(
+        left_file: UploadFile = File(...),
+        right_file: UploadFile = File(...),
+        key_col: str = Form(""),
+        value_col: str = Form(""),
+        threshold_pct: float = Form(5.0),
+    ) -> Dict[str, Any]:
+        l_bytes = await left_file.read()
+        r_bytes = await right_file.read()
+        try:
+            res = compare_uploaded_tables(
+                left_file.filename or "left.csv",
+                l_bytes,
+                right_file.filename or "right.csv",
+                r_bytes,
+                key_col=key_col.strip(),
+                value_col=value_col.strip(),
+                threshold_pct=threshold_pct,
+            )
+            audit.record(
+                "desktop-user",
+                "UPLOAD_COMPARE",
+                f"{left_file.filename} vs {right_file.filename}",
+                "SUCCESS",
+                {"total_rows": res["total_rows"], "diff_count": res["diff_count"]},
+            )
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/docs/delivery/{doc_type}/export")
+    def export_delivery_doc(doc_type: str, format: str = "docx") -> Response:
+        doc = orch.build_delivery_document(doc_type.upper())
+        if format.lower() == "docx":
+            payload = render_markdown_to_docx(doc["title"], doc["markdown_content"])
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": f'attachment; filename="RegPilot_{doc_type.upper()}.docx"'},
+            )
+        return Response(
+            content=doc["markdown_content"].encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="RegPilot_{doc_type.upper()}.md"'},
+        )
+
+    @r.get("/docs/weekly/export")
+    def export_weekly_doc(week_label: str = "2026年第50周", format: str = "docx") -> Response:
+        rep = orch.build_weekly_report(week_label=week_label)
+        if format.lower() == "docx":
+            payload = render_markdown_to_docx(rep["title"], rep["markdown_content"])
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": 'attachment; filename="RegPilot_Weekly_Report.docx"'},
+            )
+        return Response(
+            content=rep["markdown_content"].encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Weekly_Report.md"'},
+        )
+
+    @r.get("/workspace/mappings/export.xlsx")
+    def export_mappings_xlsx() -> Response:
+        payload = export_mappings_to_xlsx(wh.list_mappings())
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_IT_Mapping.xlsx"'},
+        )
+
+    @r.get("/sandbox/reconcile/detail/export.xlsx")
+    def export_detail_diff_xlsx() -> Response:
+        diff_report = recon.reconcile_detail_tables()
+        payload = export_detail_diffs_to_xlsx(diff_report)
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Detail_Diffs.xlsx"'},
+        )
+
+    # --- v2.0 Direction B: Multi-Agent Policy-to-Deploy DAG Workflow ---
+
+    @r.get("/workflow/dag")
+    def get_dag_def() -> Dict[str, Any]:
+        return dag_engine.get_definition()
+
+    @r.post("/workflow/dag/run")
+    def run_dag(body: DagRunBody) -> StreamingResponse:
+        def gen():
+            for evt in dag_engine.run_stream(
+                start_step=body.start_step,
+                pause_on_hitl=body.pause_on_hitl,
+                mapping_id=body.mapping_id,
+                host_id=body.host_id,
+            ):
+                yield _sse_line(evt)
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    # --- v2.0 Direction C: Read-Only Masked SQL Sandbox & Deploy Script Generator ---
+
+    @r.post("/sandbox/sql/query")
+    def run_sql_console(body: SqlConsoleBody) -> Dict[str, Any]:
+        try:
+            return sql_console.execute_readonly(body.sql, mask_pii=body.mask_pii, limit=body.limit)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/deploy/scripts/{host_id}")
+    def get_deploy_scripts(host_id: str, package_version: str = "reg-platform-v5.4.2-2026Q4") -> Dict[str, Any]:
+        try:
+            return ssh.generate_deploy_bundle(host_id, package_version)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     return r
