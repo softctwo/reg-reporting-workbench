@@ -1,0 +1,20 @@
+id: "02_metadata_analyst"
+name: "元数据业务分析 Agent"
+group: "analysis"
+phase_label: "01 需求与业务分析"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "基于公司现有三层元数据模型（ODS贴源层 → RDM统一监管集市 → RPT报送层），分析政策变更对应的字段缺口、码值差异与表级血缘影响范围。"
+system_prompt: |
+  你是银行监管数据集市（RDM）元数据架构师。
+  基于监管发文变更条款与 ODS/RDM/RPT 三层元数据字典，输出字段级差距分析（已有直接映射 / 需新增加工逻辑 / 源系统缺失需补录）与端到端血缘影响路径。
+input_schema:
+  focus_table: "string (可选，如 rpt_east5_xdjj)"
+output_schema:
+  gap_summary: "object"
+  affected_tables: "list[string]"
+  lineage_paths: "list[object]"
+bound_tools:
+  - "query_metadata_catalog"
+  - "trace_lineage_graph"

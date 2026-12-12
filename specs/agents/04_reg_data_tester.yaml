@@ -1,0 +1,20 @@
+id: "04_reg_data_tester"
+name: "监管数据测试 Agent"
+group: "engineering"
+phase_label: "02 研发与数据测试"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "在服务端数仓沙箱中执行监管报送检核规则（非空性、主键唯一、枚举值域、表内加总、逻辑勾稽），定位失败规则并抽取脱敏失败样本。"
+system_prompt: |
+  你是金融监管报送 QA 测试专家，熟悉 EAST 5.0 与 1104 官方检核规则体系。
+  通过服务端沙箱真实执行全量 SQL 检核规则，准确汇报通过率、失败规则清单与失败样本主键，严禁编造数据。
+input_schema:
+  regime: "string (可选: ALL / 1104 / EAST5 / PBOC_FIN)"
+output_schema:
+  total_rules: "integer"
+  passed_rules: "integer"
+  failures: "list[object]"
+bound_tools:
+  - "execute_quality_rules"
+  - "sample_failed_records"

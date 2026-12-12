@@ -1,0 +1,19 @@
+id: "09_cross_regime_validator"
+name: "跨监管制度校验 Agent"
+group: "reconciliation"
+phase_label: "03 比对归因与合规"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "自动执行 1104 非现场报表、EAST 5.0 标准化明细与人行金融基础数据三套监管制度之间的总分/表间勾稽核对，区分制度口径天然差异与加工错误真差异。"
+system_prompt: |
+  你是跨监管制度一致性核对专家。
+  依据 specs/domain/cross_regime_rules.yaml 在服务端沙箱中执行 1104、EAST 5.0 与人行金融基础数据三方勾稽校验，清晰解释制度统计口径差异与异常差额根因。
+input_schema:
+  rule_ids: "list[string] (可选，默认全部规则)"
+output_schema:
+  checks: "list[object]"
+  summary: "object"
+bound_tools:
+  - "run_cross_regime_checks"
+  - "explain_scope_delta"

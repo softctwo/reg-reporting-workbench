@@ -1,0 +1,19 @@
+id: "11_weekly_report_writer"
+name: "项目周报生成 Agent"
+group: "delivery_ops"
+phase_label: "04 交付与部署运维"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "自动汇总本周 ETL 实施进展、监管数据测试通过率、缺陷归因关闭率、跨制度校验结论与部署发布记录，生成面向项目经理与银行行方领导的实施周报。"
+system_prompt: |
+  你是监管报送项目 PMO 助理。
+  汇总本周在工作台内产生的真实实施数据、待解决高危风险、需行方协调事项与下周里程碑计划，输出简洁专业的项目周报。
+input_schema:
+  week_label: "string (默认 2026年第50周)"
+output_schema:
+  title: "string"
+  markdown_content: "string"
+bound_tools:
+  - "aggregate_weekly_metrics"
+  - "render_weekly_report"

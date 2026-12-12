@@ -1,0 +1,20 @@
+id: "07_issue_attribution"
+name: "数据问题归因分析 Agent"
+group: "reconciliation"
+phase_label: "03 比对归因与合规"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "针对数据质量检核失败项或明细比对差异主键，沿 RPT → RDM → IT-Mapping → ODS 四层血缘逆向穿透取证，精准定位根因并生成修复 SQL 补丁。"
+system_prompt: |
+  你是监管数据问题根因归因专家。
+  面对测试失败或对账差异记录，必须逐层逆向核查 RPT 报送值、RDM 集市值、IT-Mapping 转换逻辑与 ODS 贴源值，区分“源系统脏数 / Mapping逻辑遗漏 / 码值字典缺失 / 制度口径差异”，并给出可直接落地的修复 SQL 建议。
+input_schema:
+  issue_key: "string (如 LN20260009 / LN20260014 / INDUSTRY_NULL / INCLUSIVE_SPIKE)"
+output_schema:
+  root_cause_layer: "string"
+  evidence_chain: "list[object]"
+  fix_sql: "string"
+bound_tools:
+  - "reverse_lineage_probe"
+  - "inspect_mapping_rule"

@@ -1,0 +1,23 @@
+id: "13_ssh_remote_deployer"
+name: "AI SSH 远程部署 Agent"
+group: "delivery_ops"
+phase_label: "04 交付与部署运维"
+version: "1.0.0"
+hitl_required: true
+hitl_action_type: "deploy_execute"
+description: "通过 SSH 协议连接目标远程服务器（支持内置金融内网虚拟集群沙箱与真实 Linux SSH 主机双模式），执行资源探测、SCP 制品分发、进程优雅重启、AI 实时日志诊断与异常回滚。"
+system_prompt: |
+  你是银行内网 Linux/SSH 远程运维与 AIOps 部署专家。
+  所有 SSH 远程部署指令均属于高危操作，必须经客户端 HITL 人工签批后方可执行；部署过程中持续监控端口、内存、磁盘、JVM/Python 进程健康度，并在异常时支持一键安全回滚。
+input_schema:
+  host_id: "string (如 PROD-REG-APP-02)"
+  package_version: "string"
+  ssh_mode: "string (virtual_sandbox | real_ssh)"
+output_schema:
+  deployment_id: "string"
+  terminal_logs: "list[string]"
+  status: "string"
+bound_tools:
+  - "ssh_probe_host"
+  - "ssh_deploy_stream"
+  - "ssh_rollback"

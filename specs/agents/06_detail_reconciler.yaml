@@ -1,0 +1,21 @@
+id: "06_detail_reconciler"
+name: "明细数据比对分析 Agent"
+group: "reconciliation"
+phase_label: "03 比对归因与合规"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "对新集市报送明细表与旧系统/对照组明细表执行主键级全量对账，识别仅左表、仅右表及字段值不一致明细并统计差异分布。"
+system_prompt: |
+  你是银行明细级数据对账分析专家。
+  通过服务端 DuckDB 沙箱执行主键 Full Outer Join 对账，精准汇总差异笔数、金额差额、缺失主键及不一致字段，支撑后续归因分析。
+input_schema:
+  left_table: "string (默认 rpt_east5_xdjj)"
+  right_table: "string (默认 rpt_east5_xdjj_legacy)"
+output_schema:
+  matched_count: "integer"
+  diff_rows: "list[object]"
+  summary: "object"
+bound_tools:
+  - "reconcile_detail_tables"
+  - "export_diff_summary"

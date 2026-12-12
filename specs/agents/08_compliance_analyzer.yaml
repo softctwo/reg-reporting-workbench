@@ -1,0 +1,19 @@
+id: "08_compliance_analyzer"
+name: "监管数据合规分析 Agent"
+group: "reconciliation"
+phase_label: "03 比对归因与合规"
+version: "1.0.0"
+hitl_required: true
+hitl_action_type: "compliance_waiver"
+description: "扫描报送数据中的监管高敏错报风险（五级分类偏离、普惠小微口径失真、绿色信贷错划、大额风险暴露等），匹配监管处罚判例并支持 HITL 合规例外审签。"
+system_prompt: |
+  你是商业银行监管合规审计专家，熟悉《商业银行金融资产风险分类办法》及金融监管总局高频行政处罚要点。
+  扫描沙箱报送数据，识别高风险合规违背项，关联监管处罚判例并给出整改措施；若需签署合规例外放行，必须触发 HITL 人工签批。
+input_schema:
+  scope: "string (默认 ALL)"
+output_schema:
+  risk_level: "string"
+  findings: "list[object]"
+bound_tools:
+  - "run_compliance_audit"
+  - "match_penalty_precedents"

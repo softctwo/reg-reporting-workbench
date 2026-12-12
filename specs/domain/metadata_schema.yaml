@@ -1,0 +1,126 @@
+version: "1.0.0"
+project_name: "某城商行 2026年Q4 统一监管报送升级项目"
+regimes:
+  - code: "1104"
+    name: "银行业非现场监管报表 (1104)"
+    authority: "国家金融监督管理总局"
+  - code: "EAST5"
+    name: "银行业金融机构监管数据标准化规范 (EAST 5.0)"
+    authority: "国家金融监督管理总局"
+  - code: "PBOC_FIN"
+    name: "中国人民银行金融基础数据采集规范"
+    authority: "中国人民银行"
+
+layers:
+  - code: "ODS"
+    name: "源系统贴源层"
+    description: "银行核心账务、信贷管理(CMS)、总账系统(GL)每日T+1贴源数据"
+  - code: "RDM"
+    name: "统一监管数据集市层"
+    description: "公司现有监管报送产品标准化的全行统一监管宽表模型"
+  - code: "RPT"
+    name: "监管报送与检核层"
+    description: "面向1104、EAST 5.0、人行金融基础数据的报送表与报文生成层"
+
+tables:
+  - layer: "ODS"
+    table_name: "ods_core_loan_acct"
+    cn_name: "核心系统贷款借据账务表"
+    source_system: "核心账务系统(CBS)"
+    columns:
+      - { name: "loan_id", type: "VARCHAR", cn_name: "借据号", pk: true }
+      - { name: "contract_id", type: "VARCHAR", cn_name: "信贷合同号" }
+      - { name: "cust_id", type: "VARCHAR", cn_name: "客户号" }
+      - { name: "principal_bal", type: "DECIMAL(18,2)", cn_name: "贷款本金余额" }
+      - { name: "on_bs_int_due", type: "DECIMAL(18,2)", cn_name: "表内欠息金额" }
+      - { name: "off_bs_int_due", type: "DECIMAL(18,2)", cn_name: "表外欠息金额" }
+      - { name: "overdue_days", type: "INTEGER", cn_name: "当前逾期天数" }
+      - { name: "five_class_code", type: "VARCHAR", cn_name: "核心五级分类代码" }
+      - { name: "loan_type", type: "VARCHAR", cn_name: "业务品种(NORMAL/ENTRUST/WRITEOFF)" }
+      - { name: "acct_status", type: "VARCHAR", cn_name: "账户状态" }
+
+  - layer: "ODS"
+    table_name: "ods_cms_contract"
+    cn_name: "信贷管理系统合同与投向表"
+    source_system: "信贷管理系统(CMS)"
+    columns:
+      - { name: "contract_id", type: "VARCHAR", cn_name: "信贷合同号", pk: true }
+      - { name: "cust_id", type: "VARCHAR", cn_name: "客户号" }
+      - { name: "cust_name", type: "VARCHAR", cn_name: "客户名称" }
+      - { name: "cust_scale", type: "VARCHAR", cn_name: "企业规模(LARGE/MID/SMALL/MICRO/RETAIL)" }
+      - { name: "src_industry_code", type: "VARCHAR", cn_name: "信贷国标行业码" }
+      - { name: "is_inclusive_micro", type: "BOOLEAN", cn_name: "是否普惠小微标识" }
+      - { name: "is_green_credit", type: "BOOLEAN", cn_name: "是否绿色信贷标识" }
+      - { name: "is_lgfv_related", type: "BOOLEAN", cn_name: "是否地方融资平台关联标识" }
+
+  - layer: "ODS"
+    table_name: "ods_gl_balance"
+    cn_name: "总账系统科目余额表"
+    source_system: "财务总账系统(GL)"
+    columns:
+      - { name: "subject_code", type: "VARCHAR", cn_name: "会计科目号", pk: true }
+      - { name: "subject_name", type: "VARCHAR", cn_name: "会计科目名称" }
+      - { name: "balance_amt", type: "DECIMAL(18,2)", cn_name: "期末余额" }
+
+  - layer: "RDM"
+    table_name: "rdm_loan_detail"
+    cn_name: "统一监管集市贷款借据宽表"
+    source_system: "公司监管报送平台(RDM)"
+    upstream_tables: ["ods_core_loan_acct", "ods_cms_contract"]
+    columns:
+      - { name: "loan_id", type: "VARCHAR", cn_name: "借据编号", pk: true }
+      - { name: "cust_id", type: "VARCHAR", cn_name: "客户号" }
+      - { name: "cust_name", type: "VARCHAR", cn_name: "客户名称" }
+      - { name: "cust_scale", type: "VARCHAR", cn_name: "企业规模" }
+      - { name: "principal_bal", type: "DECIMAL(18,2)", cn_name: "贷款余额" }
+      - { name: "total_int_due", type: "DECIMAL(18,2)", cn_name: "欠息总额" }
+      - { name: "overdue_days", type: "INTEGER", cn_name: "逾期天数" }
+      - { name: "five_class", type: "VARCHAR", cn_name: "五级分类" }
+      - { name: "industry_code", type: "VARCHAR", cn_name: "标准行业分类码" }
+      - { name: "loan_type", type: "VARCHAR", cn_name: "贷款性质" }
+      - { name: "is_inclusive_micro", type: "BOOLEAN", cn_name: "普惠小微标识" }
+      - { name: "is_green_credit", type: "BOOLEAN", cn_name: "绿色信贷标识" }
+
+  - layer: "RPT"
+    table_name: "rpt_1104_g01"
+    cn_name: "1104 G01 资产负债项目统计表(本期初始化)"
+    source_system: "1104报送模块"
+    upstream_tables: ["rdm_loan_detail", "ods_gl_balance"]
+    columns:
+      - { name: "item_code", type: "VARCHAR", cn_name: "指标代码", pk: true }
+      - { name: "item_name", type: "VARCHAR", cn_name: "指标名称" }
+      - { name: "amount", type: "DECIMAL(18,2)", cn_name: "本期余额(元)" }
+
+  - layer: "RPT"
+    table_name: "rpt_east5_xdjj"
+    cn_name: "EAST 5.0 贷款借据明细表(XDJJ)"
+    source_system: "EAST 5.0报送模块"
+    upstream_tables: ["rdm_loan_detail"]
+    columns:
+      - { name: "xdjjh", type: "VARCHAR", cn_name: "信贷借据号", pk: true }
+      - { name: "khmc", type: "VARCHAR", cn_name: "客户名称" }
+      - { name: "dkye", type: "DECIMAL(18,2)", cn_name: "贷款余额" }
+      - { name: "qxje", type: "DECIMAL(18,2)", cn_name: "欠息金额" }
+      - { name: "yqts", type: "INTEGER", cn_name: "逾期天数" }
+      - { name: "wjfl", type: "VARCHAR", cn_name: "五级分类" }
+      - { name: "industry_code", type: "VARCHAR", cn_name: "国民经济行业分类" }
+      - { name: "dkxz", type: "VARCHAR", cn_name: "贷款性质" }
+
+  - layer: "RPT"
+    table_name: "rpt_pboc_dkmx"
+    cn_name: "人行金融基础数据贷款明细表(DKMX)"
+    source_system: "人行金数报送模块"
+    upstream_tables: ["rdm_loan_detail"]
+    columns:
+      - { name: "jjbh", type: "VARCHAR", cn_name: "借据编号", pk: true }
+      - { name: "dkye", type: "DECIMAL(18,2)", cn_name: "贷款余额" }
+      - { name: "is_inclusive_micro", type: "BOOLEAN", cn_name: "普惠小微标识" }
+      - { name: "is_green_credit", type: "BOOLEAN", cn_name: "绿色信贷标识" }
+
+lineage_edges:
+  - { source: "ods_core_loan_acct", target: "rdm_loan_detail", relation: "ETL主表加工(IT-MAP-001)" }
+  - { source: "ods_cms_contract", target: "rdm_loan_detail", relation: "合同与行业码关联(IT-MAP-002)" }
+  - { source: "rdm_loan_detail", target: "rpt_1104_g01", relation: "1104表内贷款汇总(IT-MAP-003)" }
+  - { source: "ods_gl_balance", target: "rpt_1104_g01", relation: "总账科目核对基准" }
+  - { source: "rdm_loan_detail", target: "rpt_east5_xdjj", relation: "EAST 5.0 借据明细映射(IT-MAP-004)" }
+  - { source: "rdm_loan_detail", target: "rpt_pboc_dkmx", relation: "人行金数贷款明细映射(IT-MAP-005)" }

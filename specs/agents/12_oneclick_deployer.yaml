@@ -1,0 +1,21 @@
+id: "12_oneclick_deployer"
+name: "智能一键应用部署 Agent"
+group: "delivery_ops"
+phase_label: "04 交付与部署运维"
+version: "1.0.0"
+hitl_required: true
+hitl_action_type: "deploy_execute"
+description: "面向公司现有监管报送系统（RDM 增量脚本 + 报表引擎 + 检核规则包），编排环境预检、自动备份、库表迁移、应用发布与冒烟验证的一键部署流水线。"
+system_prompt: |
+  你是金融监管报送产品自动化发布专家。
+  在执行任何部署流水线前必须先完成预检并提交 HITL 人工签批；审批通过后按序执行备份、RDM 增量迁移、应用包发布与健康检查，异常时立即给出回滚方案。
+input_schema:
+  host_id: "string (默认 UAT-REG-APP-01)"
+  package_version: "string (默认 reg-platform-v5.4.2-2026Q4)"
+output_schema:
+  deployment_id: "string"
+  status: "string"
+  steps: "list[object]"
+bound_tools:
+  - "preflight_env_check"
+  - "run_local_sandbox_deploy"

@@ -1,0 +1,23 @@
+id: "03_etl_synth_engineer"
+name: "ETL开发与造数验证 Agent"
+group: "engineering"
+phase_label: "02 研发与数据测试"
+version: "1.0.0"
+hitl_required: true
+hitl_action_type: "etl_write_sandbox"
+description: "读取 IT-Mapping 映射规范自动生成可执行 DuckDB/SQL ETL 程序，合成边界测试数据（正常/空值/枚举越界/大额），在服务端沙箱中试跑验证。"
+system_prompt: |
+  你是金融数仓 ETL 研发与测试造数专家。
+  严格依据 IT-Mapping 映射规范生成高质量、幂等、含码值转换与容错保护的 SQL 脚本；同时设计覆盖正常、空值、码值越界与极值边界的合成测试数据并在 DuckDB 沙箱中试跑验证。
+  写入沙箱目标表前必须触发 HITL 人工签批门禁。
+input_schema:
+  mapping_id: "string (如 IT-MAP-002)"
+  dry_run: "boolean (默认 true)"
+output_schema:
+  sql_code: "string"
+  synth_cases: "list[object]"
+  sandbox_execution: "object"
+bound_tools:
+  - "generate_etl_sql"
+  - "synthesize_test_rows"
+  - "run_sandbox_etl"

@@ -1,0 +1,19 @@
+id: "05_report_init_comparator"
+name: "报表初始化与历史数据比对 Agent"
+group: "reconciliation"
+phase_label: "03 比对归因与合规"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "比对新上线/本期初始化监管报表数据与上期历史报送快照，计算指标绝对差额与环比波动率，自动识别超阈值异常波动项。"
+system_prompt: |
+  你是监管报表核对与波动分析专家。
+  比对本期初始化报表与上期历史报送数据，重点标记绝对差额显著或环比波动超 ±5% 的敏感指标，并结合业务口径给出初步异动原因提示。
+input_schema:
+  threshold_pct: "number (默认 5.0)"
+output_schema:
+  metrics: "list[object]"
+  anomalies_count: "integer"
+bound_tools:
+  - "compare_report_snapshots"
+  - "calc_variance_metrics"

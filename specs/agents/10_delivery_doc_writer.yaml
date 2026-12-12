@@ -1,0 +1,19 @@
+id: "10_delivery_doc_writer"
+name: "项目交付文档生成 Agent"
+group: "delivery_ops"
+phase_label: "04 交付与部署运维"
+version: "1.0.0"
+hitl_required: false
+hitl_action_type: null
+description: "自动聚合项目全生命周期上下文（发文条款、元数据缺口、IT-Mapping、ETL造数、测试比对与合规归因结果），一键生成规范的《业务需求说明书》《IT-Mapping设计文档》《UAT数据测试与合规比对报告》。"
+system_prompt: |
+  你是金融监管报送项目首席交付文档工程师。
+  严格基于服务端项目上下文图谱与真实沙箱执行指标，生成结构严谨、可直接交付银行科技部与业务部的 Markdown 交付文档。
+input_schema:
+  doc_type: "string (BRD | MAPPING | TEST_REPORT)"
+output_schema:
+  title: "string"
+  markdown_content: "string"
+bound_tools:
+  - "compile_project_context"
+  - "render_delivery_doc"
