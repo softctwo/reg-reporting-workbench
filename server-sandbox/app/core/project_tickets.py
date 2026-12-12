@@ -139,7 +139,16 @@ class ProjectTicketManager:
         severity: str = "MEDIUM",
         owner: str = "实施顾问",
         ref_key: str = "",
+        dedup: bool = True,
     ) -> Dict[str, Any]:
+        if dedup and ref_key:
+            for existing in self.tickets:
+                if (
+                    existing["project_id"] == self.active_project_id
+                    and existing.get("ref_key") == ref_key
+                    and existing["status"] != "CLOSED"
+                ):
+                    return {**existing, "already_exists": True}
         t = {
             "id": f"TKT-{uuid.uuid4().hex[:5].upper()}",
             "project_id": self.active_project_id,
@@ -153,7 +162,24 @@ class ProjectTicketManager:
         }
         self.tickets.insert(0, t)
         self._save()
-        return t
+        return {**t, "already_exists": False}
+
+    def auto_close_by_mapping(self, mapping_id: str) -> List[str]:
+        """Auto-closes open defect tickets tied to a fixed IT-Mapping."""
+        mapping_refs = {
+            "IT-MAP-001": {"LN20260009"},
+            "IT-MAP-002": {"LN20260005", "LN20260012"},
+            "IT-MAP-003": {"LN20260018", "G01_205"},
+        }
+        keys = mapping_refs.get(mapping_id, set())
+        closed_ids: List[str] = []
+        for t in self.tickets:
+            if t["status"] != "CLOSED" and (t.get("ref_key") in keys or mapping_id in t.get("title", "")):
+                t["status"] = "CLOSED"
+                closed_ids.append(t["id"])
+        if closed_ids:
+            self._save()
+        return closed_ids
 
     def update_ticket_status(self, ticket_id: str, status: str) -> Dict[str, Any]:
         valid = {"OPEN", "IN_PROGRESS", "BANK_REVIEW", "CLOSED"}

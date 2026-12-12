@@ -19,6 +19,7 @@ from app.sandbox.etl_synth import EtlSynthEngine
 from app.sandbox.mapping_catalog import MappingCatalogEngine
 from app.sandbox.packet_builder import RegulatoryPacketBuilder
 from app.sandbox.reconcile import ReconciliationEngine
+from app.sandbox.rule_studio import DynamicRuleStudio
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
 from app.sandbox.warehouse import SandboxWarehouse
@@ -32,8 +33,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     hitl = HitlGateManager(audit)
     llm = DualModeLlmEngine()
     warehouse = SandboxWarehouse()
+    rule_studio = DynamicRuleStudio(warehouse, state_store)
     etl = EtlSynthEngine(warehouse)
-    recon = ReconciliationEngine(warehouse)
+    recon = ReconciliationEngine(warehouse, rule_studio=rule_studio)
     ssh = SshDeployEngine(audit)
     sql_console = SqlSandboxConsole(warehouse, audit)
     mapping_catalog = MappingCatalogEngine(state_store=state_store)
@@ -92,6 +94,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "db_connector": db_connector,
                 "packet_builder": packet_builder,
                 "project_tickets": project_tickets,
+                "rule_studio": rule_studio,
             }
         )
     )

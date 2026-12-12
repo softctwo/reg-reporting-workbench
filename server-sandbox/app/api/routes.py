@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
+from app.sandbox.mapping_diff import diff_mapping_csv_bytes
 from app.sandbox.office_io import (
     compare_uploaded_tables,
     export_detail_diffs_to_xlsx,
@@ -106,6 +107,18 @@ class TicketStatusBody(BaseModel):
     status: str
 
 
+class CreateRuleBody(BaseModel):
+    rule_name: str
+    regime: str = "EAST 5.0"
+    table: str = "rdm_loan_detail"
+    sql: str
+    category: str = "自定义SQL规则"
+
+
+class ToggleRuleBody(BaseModel):
+    enabled: bool
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -139,6 +152,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     db_connector = ctx["db_connector"]
     packet_builder = ctx["packet_builder"]
     project_tickets = ctx["project_tickets"]
+    rule_studio = ctx["rule_studio"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -229,12 +243,14 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             except PermissionError as exc:
                 raise HTTPException(status_code=403, detail=str(exc))
         res = etl.execute_sandbox_etl(body.mapping_id, apply_recommended=body.apply_recommended)
+        closed_tickets = project_tickets.auto_close_by_mapping(body.mapping_id) if body.apply_recommended else []
+        res["auto_closed_tickets"] = closed_tickets
         audit.record(
             "03_etl_synth_engineer",
             "SANDBOX_ETL_EXEC",
             body.mapping_id,
             "SUCCESS",
-            {"applied": body.apply_recommended, "rows": res["rows_affected"]},
+            {"applied": body.apply_recommended, "rows": res["rows_affected"], "auto_closed_tickets": closed_tickets},
         )
         return res
 
@@ -656,6 +672,58 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    # --- v6.0: Dynamic SQL Rule Studio & Mapping Version Diff ---
+
+    @r.get("/rules")
+    def list_custom_rules() -> Dict[str, Any]:
+        return {"rules": rule_studio.list_rules()}
+
+    @r.post("/rules")
+    def create_custom_rule(body: CreateRuleBody) -> Dict[str, Any]:
+        try:
+            rule = rule_studio.create_rule(body.rule_name, body.regime, body.table, body.sql, body.category)
+            audit.record("desktop-user", "CREATE_CUSTOM_RULE", rule["rule_id"], "SUCCESS", {"name": rule["rule_name"]})
+            return {"rule": rule}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.put("/rules/{rule_id}/toggle")
+    def toggle_custom_rule(rule_id: str, body: ToggleRuleBody) -> Dict[str, Any]:
+        try:
+            return {"rule": rule_studio.toggle_rule(rule_id, body.enabled)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.delete("/rules/{rule_id}")
+    def delete_custom_rule(rule_id: str) -> Dict[str, Any]:
+        try:
+            rule_studio.delete_rule(rule_id)
+            return {"deleted": rule_id}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/mapping-catalog/diff-versions")
+    async def diff_mapping_versions(
+        old_file: UploadFile = File(...),
+        new_file: UploadFile = File(...),
+    ) -> Dict[str, Any]:
+        old_bytes = await old_file.read()
+        new_bytes = await new_file.read()
+        try:
+            res = diff_mapping_csv_bytes(old_file.filename or "old.csv", old_bytes, new_file.filename or "new.csv", new_bytes)
+            audit.record(
+                "02_metadata_analyst",
+                "MAPPING_VERSION_DIFF",
+                f"{old_file.filename} -> {new_file.filename}",
+                "SUCCESS",
+                {"added": res["added_count"], "removed": res["removed_count"], "modified": res["modified_count"]},
+            )
+            return res
+        except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
     return r

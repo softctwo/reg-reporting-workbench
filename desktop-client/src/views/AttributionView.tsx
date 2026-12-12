@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Microscope, Sparkles, ArrowDown, Wrench } from 'lucide-react';
-import { apiGet } from '../api/client';
+import { Microscope, Sparkles, ArrowDown, Wrench, Kanban, ShieldCheck } from 'lucide-react';
+import { apiGet, apiPost } from '../api/client';
 
 const PRESET_ISSUES = [
   { key: 'LN20260009', label: 'LN20260009 · 欠息少报 ¥42,500' },
@@ -17,6 +17,23 @@ interface Props {
 export function AttributionView({ initialIssueKey, onRunAgent }: Props) {
   const [issueKey, setIssueKey] = useState(initialIssueKey || 'LN20260009');
   const [data, setData] = useState<any>(null);
+  const [toast, setToast] = useState('');
+
+  const handleTurnToTicket = async () => {
+    if (!data) return;
+    const res = await apiPost<any>('/api/tickets', {
+      title: data.title,
+      category: '归因定位缺陷',
+      severity: 'HIGH',
+      owner: '张伟(ETL实施顾问)',
+      ref_key: data.issue_key,
+    });
+    setToast(
+      res.ticket?.already_exists
+        ? `工单 ${res.ticket.id} 已存在（防重保护）。`
+        : `已创建缺陷工单 ${res.ticket.id}，修复完成后将自动闭环！`
+    );
+  };
 
   useEffect(() => {
     if (initialIssueKey) setIssueKey(initialIssueKey);
@@ -90,11 +107,28 @@ export function AttributionView({ initialIssueKey, onRunAgent }: Props) {
             </div>
           </div>
 
-          <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-              <Wrench className="w-4 h-4" />
-              <span>AI 自动生成修复建议 / SQL 补丁（关联映射：{data.mapping_id}）</span>
+          <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                <Wrench className="w-4 h-4" />
+                <span>AI 自动生成修复建议 / SQL 补丁（关联映射：{data.mapping_id}）</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleTurnToTicket}
+                  className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Kanban className="w-3 h-3" /> 一键转缺陷工单
+                </button>
+                <button
+                  onClick={() => onRunAgent('03_etl_synth_engineer', { mapping_id: data.mapping_id })}
+                  className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3 h-3" /> 发起修复补丁 HITL 审批
+                </button>
+              </div>
             </div>
+            {toast && <div className="text-[11px] text-sky-300">{toast}</div>}
             <pre className="text-xs font-mono text-sky-300 whitespace-pre-wrap bg-slate-900 p-3 rounded-lg">
               {data.fix_sql}
             </pre>

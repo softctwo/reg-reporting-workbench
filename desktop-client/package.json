@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test": "vitest run",
     "preview": "vite preview",
     "electron:dev": "electron .",
     "electron:pack": "npm run build && electron-builder --dir"
@@ -14,9 +15,17 @@
   "build": {
     "appId": "com.regpilot.workbench",
     "productName": "RegPilot监管报送实施工作台",
-    "files": ["dist/**/*", "electron/**/*"],
-    "mac": { "target": "dmg", "category": "public.app-category.finance" },
-    "win": { "target": "nsis" }
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.finance"
+    },
+    "win": {
+      "target": "nsis"
+    }
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
@@ -25,11 +34,15 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^31.2.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.sandbox.warehouse import SandboxWarehouse
 
@@ -9,8 +9,9 @@ class ReconciliationEngine:
     """Real DuckDB-backed regulatory quality testing, init-vs-hist diff, detail reconciliation,
     4-layer lineage attribution, compliance auditing, and cross-regime validation."""
 
-    def __init__(self, warehouse: SandboxWarehouse) -> None:
+    def __init__(self, warehouse: SandboxWarehouse, rule_studio: Optional[Any] = None) -> None:
         self.wh = warehouse
+        self.rule_studio = rule_studio
 
     def run_quality_tests(self) -> Dict[str, Any]:
         checks: List[Dict[str, Any]] = []
@@ -105,6 +106,9 @@ class ReconciliationEngine:
                 "failed_samples": bad_cls[:5],
             }
         )
+
+        if self.rule_studio is not None:
+            checks.extend(self.rule_studio.evaluate_enabled())
 
         passed = sum(1 for c in checks if c["status"] == "PASS")
         return {

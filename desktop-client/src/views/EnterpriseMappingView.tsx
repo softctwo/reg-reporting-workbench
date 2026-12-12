@@ -23,7 +23,11 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
   const [tables, setTables] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [regime, setRegime] = useState('');
-  const [subTab, setSubTab] = useState<'catalog' | 'ai_fill' | 'impact'>('catalog');
+  const [subTab, setSubTab] = useState<'catalog' | 'ai_fill' | 'impact' | 'version_diff'>('catalog');
+  const [oldCsvFile, setOldCsvFile] = useState<File | null>(null);
+  const [newCsvFile, setNewCsvFile] = useState<File | null>(null);
+  const [versionDiff, setVersionDiff] = useState<any>(null);
+  const [diffErr, setDiffErr] = useState('');
   const [selectedTable, setSelectedTable] = useState<string>('');
   const [detail, setDetail] = useState<any>(null);
   const [etlResult, setEtlResult] = useState<any>(null);
@@ -112,6 +116,23 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
     setImpactQuery(q);
     const res = await apiGet(`/api/mapping-catalog/impact?query=${encodeURIComponent(q)}`);
     setImpactResult(res);
+  };
+
+  const handleVersionDiff = async () => {
+    if (!oldCsvFile || !newCsvFile) {
+      setDiffErr('请同时选择旧版本与新版本 IT-Mapping CSV 文件。');
+      return;
+    }
+    setDiffErr('');
+    const fd = new FormData();
+    fd.append('old_file', oldCsvFile);
+    fd.append('new_file', newCsvFile);
+    const res = await fetch('/api/mapping-catalog/diff-versions', { method: 'POST', body: fd });
+    if (!res.ok) {
+      setDiffErr(await res.text());
+      return;
+    }
+    setVersionDiff(await res.json());
   };
 
   return (
@@ -218,9 +239,41 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
               <Radar className="w-3.5 h-3.5" />
               3. ODS 源表变更影响反查
             </button>
+            <button
+              onClick={() => setSubTab('version_diff')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                subTab === 'version_diff' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200'
+              }`}
+            >
+              4. 跨版本 Mapping CSV 比对
+            </button>
           </div>
 
-          {subTab === 'impact' ? (
+          {subTab === 'version_diff' ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
+              <div className="font-semibold text-slate-800">上传新旧两版 IT-Mapping CSV，秒级识别新增/删除/加工逻辑变更字段</div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
+                <input type="file" accept=".csv" onChange={(e) => setOldCsvFile(e.target.files?.[0] || null)} className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50" />
+                <input type="file" accept=".csv" onChange={(e) => setNewCsvFile(e.target.files?.[0] || null)} className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50" />
+                <button onClick={handleVersionDiff} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer">
+                  执行双版本字段级 Diff
+                </button>
+              </div>
+              {diffErr && <div className="text-rose-600">{diffErr}</div>}
+              {versionDiff && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="flex gap-3 font-semibold">
+                    <span className="text-emerald-700">新增字段：{versionDiff.added_count}</span>
+                    <span className="text-rose-700">删除字段：{versionDiff.removed_count}</span>
+                    <span className="text-amber-700">修改字段：{versionDiff.modified_count}</span>
+                  </div>
+                  <pre className="text-xs font-sans whitespace-pre-wrap bg-slate-50 border border-slate-200 p-4 rounded-lg leading-6 text-slate-800">
+                    {versionDiff.markdown_summary}
+                  </pre>
+                </div>
+              )}
+            </div>
+          ) : subTab === 'impact' ? (
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex gap-2">
