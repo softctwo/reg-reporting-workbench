@@ -75,6 +75,10 @@ class DagRunBody(BaseModel):
     host_id: str = "PROD-REG-APP-02"
 
 
+class MountCatalogBody(BaseModel):
+    dir_path: str
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -104,6 +108,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     orch = ctx["orchestrator"]
     sql_console = ctx["sql_console"]
     dag_engine = ctx["dag_engine"]
+    mapping_catalog = ctx["mapping_catalog"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -454,6 +459,59 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def get_deploy_scripts(host_id: str, package_version: str = "reg-platform-v5.4.2-2026Q4") -> Dict[str, Any]:
         try:
             return ssh.generate_deploy_bundle(host_id, package_version)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    # --- v3.0: Enterprise IT-Mapping Directory Catalog & Dictionary-Backed ETL/Synth ---
+
+    @r.post("/mapping-catalog/mount")
+    def mount_mapping_catalog(body: MountCatalogBody) -> Dict[str, Any]:
+        try:
+            summary = mapping_catalog.mount_directory(body.dir_path)
+            audit.record(
+                "desktop-user",
+                "MOUNT_MAPPING_CATALOG",
+                body.dir_path,
+                "SUCCESS",
+                {"tables": summary["total_tables"], "code_tables": summary["code_tables_loaded"]},
+            )
+            return summary
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/mapping-catalog/summary")
+    def mapping_catalog_summary() -> Dict[str, Any]:
+        return mapping_catalog.get_summary()
+
+    @r.get("/mapping-catalog/tables")
+    def mapping_catalog_tables(search: str = "", regime: str = "", limit: int = 200) -> Dict[str, Any]:
+        return {
+            "tables": mapping_catalog.list_tables(search=search, regime=regime, limit=limit),
+            "summary": mapping_catalog.get_summary(),
+        }
+
+    @r.get("/mapping-catalog/tables/{table_name}")
+    def mapping_catalog_table_detail(table_name: str) -> Dict[str, Any]:
+        try:
+            return mapping_catalog.get_table_detail(table_name)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/mapping-catalog/tables/{table_name}/generate-etl")
+    def mapping_catalog_generate_etl(table_name: str) -> Dict[str, Any]:
+        try:
+            res = mapping_catalog.generate_production_etl(table_name)
+            audit.record("03_etl_synth_engineer", "CATALOG_GEN_ETL", table_name, "SUCCESS", {"coverage": res["coverage_pct"]})
+            return res
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/mapping-catalog/tables/{table_name}/synth-validate")
+    def mapping_catalog_synth_validate(table_name: str, sample_size: int = 8) -> Dict[str, Any]:
+        try:
+            res = mapping_catalog.synth_and_validate_table(table_name, sample_size=sample_size)
+            audit.record("03_etl_synth_engineer", "CATALOG_SYNTH_VALIDATE", table_name, "SUCCESS", {"rows": res["rows_generated"]})
+            return res
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
 

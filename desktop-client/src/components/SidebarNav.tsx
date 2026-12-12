@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   GitBranch,
   Terminal,
+  Layers,
   FileText,
   Network,
   DatabaseZap,
@@ -35,6 +36,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'overview', label: '实施总览驾驶舱', icon: LayoutDashboard },
       { id: 'workflow_dag', label: '端到端 DAG 编排流水线', agentBadge: 'DAG', icon: GitBranch },
+      { id: 'enterprise_mappings', label: '企业级 Mapping 资产库', agentBadge: 'RDM', icon: Layers },
       { id: 'sql_console', label: '沙箱 SQL 探查台', agentBadge: 'SQL', icon: Terminal },
     ],
   },

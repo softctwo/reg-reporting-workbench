@@ -26,6 +26,7 @@ class MasterOrchestrator:
         hitl: HitlGateManager,
         audit: AuditLedger,
         llm: DualModeLlmEngine,
+        mapping_catalog: Optional[Any] = None,
     ) -> None:
         self.specs = specs
         self.wh = warehouse
@@ -35,6 +36,7 @@ class MasterOrchestrator:
         self.hitl = hitl
         self.audit = audit
         self.llm = llm
+        self.mapping_catalog = mapping_catalog
 
     def build_delivery_document(self, doc_type: str) -> Dict[str, Any]:
         qa = self.recon.run_quality_tests()
@@ -153,6 +155,15 @@ class MasterOrchestrator:
             if deploys
             else "UAT 节点预检就绪，待完成 IT-Mapping 修复签批后发起本周 SSH 远程发布。"
         )
+        catalog_section = ""
+        if self.mapping_catalog and self.mapping_catalog.mounted_dir:
+            cs = self.mapping_catalog.get_summary()
+            catalog_section = (
+                f"\n5. **企业级 IT-Mapping 资产库进度（已挂载本地目录）**："
+                f"共纳管 **{cs['total_tables']}** 张 RDM 业务表（累计 **{cs['total_fields']}** 个字段），"
+                f"当前已完成源表/加工逻辑映射 **{cs['total_mapped_fields']}** 个字段（整体覆盖率 **{cs['overall_coverage_pct']}%**），"
+                f"同步加载 **{cs['code_tables_loaded']}** 套监管码表及 **{cs['total_interviews']}** 场业务访谈记录。"
+            )
         md = f"""# 监管报送项目实施周报（{week_label}）
 
 - **项目名称**：某城商行 2026年Q4 1104/EAST 5.0/人行金数 统一监管报送升级项目
@@ -165,7 +176,7 @@ class MasterOrchestrator:
 3. **多维数据比对与跨制度核验（90%）**：
    - 新旧 EAST 5.0 明细对账一致率 **{detail['match_rate_pct']}%**（剩余差异 {detail['diff_count']} 笔均已完成四层血缘归因）；
    - 1104 / EAST 5.0 / 人行金数 4 项跨制度核验 **{xreg['passed_or_explained']}/{xreg['total_checks']}** 项达标或口径精确可解释（委托贷款 1,200 万元差额已留痕）。
-4. **产品部署与运维准备**：{deploy_summary}
+4. **产品部署与运维准备**：{deploy_summary}{catalog_section}
 
 ## 二、当前高风险与需行方协调事项
 - **[高危-业务侧]** 借据 `LN20260014`（盛通实业，1,850 万元）逾期 112 天仍为“关注”类，需行方风险管理部在核心信贷系统下迁至不良类（合规风险项 `{comp['high_risk_count']}` 个）。

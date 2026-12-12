@@ -8,6 +8,7 @@ import { SpecBrowserModal } from './components/SpecBrowserModal';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { OverviewView } from './views/OverviewView';
 import { WorkflowDagView } from './views/WorkflowDagView';
+import { EnterpriseMappingView } from './views/EnterpriseMappingView';
 import { SqlConsoleView } from './views/SqlConsoleView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
@@ -149,6 +150,7 @@ export default function App() {
             <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
           )}
           {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
+          {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}
           {activeModule === 'sql_console' && <SqlConsoleView />}
           {activeModule === 'policy' && <PolicyView onRunAgent={handleRunAgent} />}
           {activeModule === 'metadata' && <MetadataView onRunAgent={handleRunAgent} />}

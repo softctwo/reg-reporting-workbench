@@ -12,6 +12,7 @@ from app.core.hitl import HitlGateManager
 from app.core.llm_engine import DualModeLlmEngine
 from app.core.spec_loader import SpecRegistry
 from app.sandbox.etl_synth import EtlSynthEngine
+from app.sandbox.mapping_catalog import MappingCatalogEngine
 from app.sandbox.reconcile import ReconciliationEngine
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
     recon = ReconciliationEngine(warehouse)
     ssh = SshDeployEngine(audit)
     sql_console = SqlSandboxConsole(warehouse, audit)
+    mapping_catalog = MappingCatalogEngine()
     orchestrator = MasterOrchestrator(
         specs=specs,
         warehouse=warehouse,
@@ -38,6 +40,7 @@ def create_app() -> FastAPI:
         hitl=hitl,
         audit=audit,
         llm=llm,
+        mapping_catalog=mapping_catalog,
     )
     dag_engine = PolicyToDeployDagEngine(orchestrator)
 
@@ -75,6 +78,7 @@ def create_app() -> FastAPI:
                 "orchestrator": orchestrator,
                 "sql_console": sql_console,
                 "dag_engine": dag_engine,
+                "mapping_catalog": mapping_catalog,
             }
         )
     )

@@ -28,7 +28,7 @@ export function TopBar({
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm tracking-wide">RegPilot 监管报送实施工作台</span>
             <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              桌面办公智能体 · SDD v2.0
+              桌面办公智能体 · SDD v3.0
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
