@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from pathlib import Path
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.agents.orchestrator import MasterOrchestrator
+from app.api.routes import register_routes
+from app.core.audit import AuditLedger
+from app.core.hitl import HitlGateManager
+from app.core.llm_engine import DualModeLlmEngine
+from app.core.spec_loader import SpecRegistry
+from app.sandbox.etl_synth import EtlSynthEngine
+from app.sandbox.reconcile import ReconciliationEngine
+from app.sandbox.ssh_deploy import SshDeployEngine
+from app.sandbox.warehouse import SandboxWarehouse
+
+
+def create_app() -> FastAPI:
+    specs_dir = Path(__file__).resolve().parents[2] / "specs"
+    specs = SpecRegistry.load(specs_dir)
+    audit = AuditLedger()
+    hitl = HitlGateManager(audit)
+    llm = DualModeLlmEngine()
+    warehouse = SandboxWarehouse()
+    etl = EtlSynthEngine(warehouse)
+    recon = ReconciliationEngine(warehouse)
+    ssh = SshDeployEngine(audit)
+    orchestrator = MasterOrchestrator(
+        specs=specs,
+        warehouse=warehouse,
+        etl_engine=etl,
+        recon_engine=recon,
+        ssh_engine=ssh,
+        hitl=hitl,
+        audit=audit,
+        llm=llm,
+    )
+
+    audit.record(
+        actor="system",
+        action="SANDBOX_BOOT",
+        target="DuckDB 3-Layer & 13-Agent Registry",
+        status="READY",
+        detail={"agents": len(specs.list_agents())},
+    )
+
+    app = FastAPI(
+        title="RegPilot Server Sandbox API",
+        version="1.0.0",
+        description="监管报送项目实施工作台 — 服务端安全沙箱与 13-Agent SDD 编排引擎",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(
+        register_routes(
+            {
+                "specs": specs,
+                "warehouse": warehouse,
+                "etl": etl,
+                "recon": recon,
+                "ssh": ssh,
+                "hitl": hitl,
+                "audit": audit,
+                "llm": llm,
+                "orchestrator": orchestrator,
+            }
+        )
+    )
+    return app
+
+
+app = create_app()
