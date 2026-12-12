@@ -15,8 +15,11 @@ from app.core.project_tickets import ProjectTicketManager
 from app.core.spec_loader import SpecRegistry
 from app.core.state_store import StateStore
 from app.sandbox.db_connector import ExternalDbConnector
+from app.sandbox.delivery_kit import DeliveryKitEngine
 from app.sandbox.etl_synth import EtlSynthEngine
+from app.sandbox.interview_kit import InterviewKitGenerator
 from app.sandbox.mapping_catalog import MappingCatalogEngine
+from app.sandbox.nl2sql import Nl2SqlEngine
 from app.sandbox.packet_builder import RegulatoryPacketBuilder
 from app.sandbox.reconcile import ReconciliationEngine
 from app.sandbox.rule_studio import DynamicRuleStudio
@@ -55,6 +58,18 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
         project_tickets=project_tickets,
     )
     dag_engine = PolicyToDeployDagEngine(orchestrator)
+    nl2sql = Nl2SqlEngine(sql_console, llm)
+    interview_gen = InterviewKitGenerator(warehouse, mapping_catalog)
+    delivery_kit = DeliveryKitEngine(
+        warehouse=warehouse,
+        recon=recon,
+        orchestrator=orchestrator,
+        packet_builder=packet_builder,
+        interview_gen=interview_gen,
+        ssh=ssh,
+        tickets=project_tickets,
+        audit=audit,
+    )
 
     audit.record(
         actor="system",
@@ -95,6 +110,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "packet_builder": packet_builder,
                 "project_tickets": project_tickets,
                 "rule_studio": rule_studio,
+                "nl2sql": nl2sql,
+                "interview_gen": interview_gen,
+                "delivery_kit": delivery_kit,
             }
         )
     )

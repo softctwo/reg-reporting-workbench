@@ -119,6 +119,12 @@ class ToggleRuleBody(BaseModel):
     enabled: bool
 
 
+class Nl2SqlBody(BaseModel):
+    question: str
+    execute: bool = True
+    mask_pii: bool = True
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -153,6 +159,9 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     packet_builder = ctx["packet_builder"]
     project_tickets = ctx["project_tickets"]
     rule_studio = ctx["rule_studio"]
+    nl2sql = ctx["nl2sql"]
+    interview_gen = ctx["interview_gen"]
+    delivery_kit = ctx["delivery_kit"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -725,5 +734,50 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             return res
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    # --- v7.0: NL2SQL, Bank Dept Interview Kit, Delivery Readiness & One-Click Full Delivery Kit ---
+
+    @r.post("/sandbox/sql/nl2sql")
+    def ask_nl2sql(body: Nl2SqlBody) -> Dict[str, Any]:
+        try:
+            res = nl2sql.ask(body.question, execute=body.execute, mask_pii=body.mask_pii)
+            audit.record("desktop-nl2sql", "NL2SQL_ASK", body.question[:100], "SUCCESS", {"engine": res["engine"]})
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/docs/interview-kit")
+    def get_interview_kit() -> Dict[str, Any]:
+        return interview_gen.generate()
+
+    @r.get("/docs/interview-kit/export")
+    def export_interview_kit(format: str = "docx") -> Response:
+        kit = interview_gen.generate()
+        if format.lower() == "docx":
+            payload = render_markdown_to_docx(kit["title"], kit["markdown_content"])
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": 'attachment; filename="RegPilot_Bank_Interview_Kit.docx"'},
+            )
+        return Response(
+            content=kit["markdown_content"].encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Bank_Interview_Kit.md"'},
+        )
+
+    @r.get("/project/readiness")
+    def get_project_readiness() -> Dict[str, Any]:
+        return delivery_kit.compute_readiness()
+
+    @r.get("/delivery/full-kit.zip")
+    def download_full_delivery_kit() -> Response:
+        payload = delivery_kit.build_full_delivery_kit_zip()
+        audit.record("10_delivery_doc_writer", "EXPORT_FULL_DELIVERY_KIT", "8-in-1 ZIP", "SUCCESS", {"bytes": len(payload)})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Full_Project_Delivery_Kit.zip"'},
+        )
 
     return r

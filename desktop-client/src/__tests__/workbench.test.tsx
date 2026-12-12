@@ -3,9 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { TopBar } from '../components/TopBar';
 import { SidebarNav } from '../components/SidebarNav';
 import { SpecBrowserModal } from '../components/SpecBrowserModal';
+import { LineageSvgGraph } from '../components/LineageSvgGraph';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health and SDD v6.0 badge', () => {
+  it('renders TopBar with sandbox health and SDD v7.0 badge', () => {
     const onOpenSpecs = vi.fn();
     render(
       <TopBar
@@ -24,7 +25,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v6.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v7.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -66,5 +67,17 @@ describe('RegPilot Desktop Workbench Components', () => {
     );
     expect(screen.getByText(/SDD 规范契约浏览器/)).toBeTruthy();
     expect(screen.getAllByText(/01_policy_interpreter/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders interactive SVG LineageSvgGraph and navigates on node click', () => {
+    const onNavigate = vi.fn();
+    render(
+      <LineageSvgGraph
+        tableCounts={{ ods_core_loan_acct: 20, rdm_loan_detail: 20, rpt_east5_xdjj: 20 }}
+        onNavigate={onNavigate}
+      />
+    );
+    fireEvent.click(screen.getByText('rdm_loan_detail'));
+    expect(onNavigate).toHaveBeenCalledWith('etl');
   });
 });

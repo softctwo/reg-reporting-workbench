@@ -6,6 +6,7 @@ const DOC_TYPES = [
   { id: 'BRD', label: '业务需求分析说明书 (BRD)' },
   { id: 'MAPPING', label: 'IT-Mapping 映射设计规范' },
   { id: 'TEST_REPORT', label: 'UAT 数据测试与合规比对报告' },
+  { id: 'INTERVIEW_KIT', label: '分部门业务调研访谈提纲' },
 ];
 
 interface Props {
@@ -18,7 +19,8 @@ export function DeliveryDocsView({ refreshKey, onRunAgent }: Props) {
   const [doc, setDoc] = useState<any>(null);
 
   useEffect(() => {
-    apiGet(`/api/docs/delivery/${docType}`).then(setDoc);
+    const url = docType === 'INTERVIEW_KIT' ? '/api/docs/interview-kit' : `/api/docs/delivery/${docType}`;
+    apiGet(url).then(setDoc);
   }, [docType, refreshKey]);
 
   const handleDownload = () => {
@@ -48,11 +50,18 @@ export function DeliveryDocsView({ refreshKey, onRunAgent }: Props) {
             AI 重新汇编文档
           </button>
           <a
-            href={`/api/docs/delivery/${docType}/export?format=docx`}
+            href={docType === 'INTERVIEW_KIT' ? '/api/docs/interview-kit/export?format=docx' : `/api/docs/delivery/${docType}/export?format=docx`}
             className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             导出 Word (.docx)
+          </a>
+          <a
+            href="/api/delivery/full-kit.zip"
+            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            全套 8 合 1 交付包 (.zip)
           </a>
           <button
             onClick={handleDownload}

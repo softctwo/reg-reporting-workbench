@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react';
 import {
   ShieldAlert,
   CheckCircle2,
-  Database,
   Scale,
   GitCompareArrows,
   Sparkles,
   History,
   ArrowRight,
+  Package,
+  Award,
+  Network,
 } from 'lucide-react';
 import { apiGet } from '../api/client';
 import type { ModuleId } from '../types';
+import { LineageSvgGraph } from '../components/LineageSvgGraph';
 
 interface Props {
   refreshKey: number;
@@ -20,9 +23,15 @@ interface Props {
 
 export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
   const [data, setData] = useState<any>(null);
+  const [readiness, setReadiness] = useState<any>(null);
 
   useEffect(() => {
-    apiGet('/api/project/overview').then(setData).catch(console.error);
+    Promise.all([apiGet('/api/project/overview'), apiGet('/api/project/readiness')])
+      .then(([ov, rd]) => {
+        setData(ov);
+        setReadiness(rd);
+      })
+      .catch(console.error);
   }, [refreshKey]);
 
   if (!data) {
@@ -34,7 +43,7 @@ export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
     {
       label: '监管数据质量通过率',
       value: `${k.quality_pass_rate}%`,
-      sub: 'DuckDB 实时检核 5 项核心规则',
+      sub: '含内置检核 + 动态 SQL 规则',
       color: k.quality_pass_rate >= 100 ? 'text-emerald-600' : 'text-amber-600',
       icon: CheckCircle2,
       target: 'quality' as ModuleId,
@@ -50,7 +59,7 @@ export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
     {
       label: '监管合规高危预警',
       value: `${k.compliance_high_risks} 项`,
-      sub: '含逾期112天分类偏离与城投普惠错标',
+      sub: '逾期112天分类偏离 · 城投普惠错标',
       color: k.compliance_high_risks > 0 ? 'text-rose-600' : 'text-emerald-600',
       icon: ShieldAlert,
       target: 'compliance' as ModuleId,
@@ -58,29 +67,41 @@ export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
     {
       label: '跨制度校验 (1104/EAST/金数)',
       value: k.cross_regime_passed,
-      sub: '含委托贷款 1,200万 口径合理解释',
+      sub: '委托贷款 1,200万 口径合理解释',
       color: 'text-sky-600',
       icon: Scale,
       target: 'cross_regime' as ModuleId,
     },
   ];
 
+  const score = readiness?.score ?? 0;
+  const dashOffset = 226 - (226 * Math.min(100, Math.max(0, score))) / 100;
+
   return (
-    <div className="p-6 space-y-6 max-w-6xl">
-      <div className="flex items-start justify-between gap-4">
+    <div className="p-6 space-y-5 max-w-6xl">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{data.project_name}</h1>
           <p className="text-xs text-slate-500 mt-1">
-            预设背景：公司现有“ODS贴源层 → RDM统一监管集市 → 报表/报文检核引擎”三层报送产品驻场实施工作台
+            RegPilot 超级交付引擎 · 覆盖 13 个专项 Agent、150+ 真实 RDM 资产挂载、NL2SQL 问数与一键全套交付大礼包
           </p>
         </div>
-        <button
-          onClick={() => onRunAgent('01_policy_interpreter')}
-          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          启动 AI 发文解读
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="/api/delivery/full-kit.zip"
+            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-xs"
+          >
+            <Package className="w-3.5 h-3.5" />
+            一键打包全套 8 合 1 交付大礼包 (.zip)
+          </a>
+          <button
+            onClick={() => onRunAgent('01_policy_interpreter')}
+            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-xs cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            启动 AI 发文解读
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -106,29 +127,73 @@ export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
         })}
       </div>
 
+      {readiness && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+            <div className="relative w-22 h-22 shrink-0">
+              <svg viewBox="0 0 84 84" className="w-22 h-22 -rotate-90">
+                <circle cx="42" cy="42" r="36" fill="none" stroke="#e2e8f0" strokeWidth="7" />
+                <circle
+                  cx="42"
+                  cy="42"
+                  r="36"
+                  fill="none"
+                  stroke={score >= 90 ? '#10b981' : score >= 75 ? '#6366f1' : '#f59e0b'}
+                  strokeWidth="7"
+                  strokeDasharray="226"
+                  strokeDashoffset={dashOffset}
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-lg font-bold text-slate-900">{score}</span>
+                <span className="text-[9px] text-slate-400">就绪度</span>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Award className="w-4 h-4 text-indigo-600" />
+                <span>项目交付就绪度评估</span>
+              </div>
+              <div className="text-xs font-semibold text-indigo-700">{readiness.grade}</div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                在 ETL 沙箱修复 IT-MAP-001/002 并推进工单闭环后，评分将实时攀升至 A 级。
+              </p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-slate-800">五维交付健康度实时指标</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+              {readiness.dimensions.map((d: any) => (
+                <div key={d.name} className="space-y-1 text-xs">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-600">{d.name} <span className="text-slate-400">({d.weight})</span></span>
+                    <span className="font-mono font-semibold text-slate-800">{d.score}%</span>
+                  </div>
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${d.score >= 90 ? 'bg-emerald-500' : d.score >= 70 ? 'bg-indigo-500' : 'bg-amber-500'}`}
+                      style={{ width: `${Math.min(100, d.score)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 font-semibold text-sm text-slate-800">
-              <Database className="w-4 h-4 text-indigo-600" />
-              <span>服务端 DuckDB 三层数仓沙箱实时资产</span>
+              <Network className="w-4 h-4 text-indigo-600" />
+              <span>交互式三层监管数仓血缘拓扑（点击任意节点直达对应工作区）</span>
             </div>
-            <span className="text-[11px] text-slate-400">全部统计由内存沙箱真实 SQL 计算</span>
+            <span className="text-[11px] text-rose-600">● 红点表示存在待修复缺陷</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {Object.entries(data.table_counts).map(([tbl, cnt]) => {
-              const layer = tbl.startsWith('ods_') ? 'ODS' : tbl.startsWith('rdm_') ? 'RDM' : 'RPT';
-              return (
-                <div key={tbl} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">{layer}</span>
-                    <span className="text-sm font-bold text-slate-900">{String(cnt)} 行</span>
-                  </div>
-                  <div className="text-xs font-mono text-slate-600 mt-1.5 truncate">{tbl}</div>
-                </div>
-              );
-            })}
-          </div>
+          <LineageSvgGraph tableCounts={data.table_counts} onNavigate={onNavigate} />
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
@@ -136,7 +201,7 @@ export function OverviewView({ refreshKey, onNavigate, onRunAgent }: Props) {
             <History className="w-4 h-4 text-slate-600" />
             <span>不可篡改沙箱审计账本</span>
           </div>
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {data.recent_audit.map((log: any) => (
               <div key={log.id} className="text-[11px] p-2 rounded bg-slate-50 border border-slate-100">
                 <div className="flex items-center justify-between font-medium text-slate-700">
