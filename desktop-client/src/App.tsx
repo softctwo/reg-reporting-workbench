@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiGet, apiPost, streamSse } from './api/client';
+import type { AgentSpec, CopilotEvent, HealthStatus, HitlRequest, ModuleId } from './types';
+import { TopBar } from './components/TopBar';
+import { SidebarNav } from './components/SidebarNav';
+import { CopilotPanel } from './components/CopilotPanel';
+import { SpecBrowserModal } from './components/SpecBrowserModal';
+import { LlmSettingsModal } from './components/LlmSettingsModal';
+import { OverviewView } from './views/OverviewView';
+import { PolicyView } from './views/PolicyView';
+import { MetadataView } from './views/MetadataView';
+import { EtlMappingView } from './views/EtlMappingView';
+import { QualityTestView } from './views/QualityTestView';
+import { InitHistCompareView } from './views/InitHistCompareView';
+import { DetailReconcileView } from './views/DetailReconcileView';
+import { AttributionView } from './views/AttributionView';
+import { ComplianceView } from './views/ComplianceView';
+import { CrossRegimeView } from './views/CrossRegimeView';
+import { DeliveryDocsView } from './views/DeliveryDocsView';
+import { WeeklyReportView } from './views/WeeklyReportView';
+import { DeployOpsView } from './views/DeployOpsView';
+
+export default function App() {
+  const [activeModule, setActiveModule] = useState<ModuleId>('overview');
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [agents, setAgents] = useState<AgentSpec[]>([]);
+  const [domainYamls, setDomainYamls] = useState<Record<string, string>>({});
+  const [hitlRequests, setHitlRequests] = useState<HitlRequest[]>([]);
+  const [events, setEvents] = useState<CopilotEvent[]>([]);
+  const [runningAgent, setRunningAgent] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(true);
+  const [specModalOpen, setSpecModalOpen] = useState(false);
+  const [llmModalOpen, setLlmModalOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
+
+  const refreshGlobal = useCallback(async () => {
+    try {
+      const [h, sp, hitl] = await Promise.all([
+        apiGet<HealthStatus>('/api/health'),
+        apiGet<{ agents: AgentSpec[]; domain: Record<string, string> }>('/api/specs'),
+        apiGet<{ requests: HitlRequest[] }>('/api/hitl/requests'),
+      ]);
+      setHealth(h);
+      setAgents(sp.agents);
+      setDomainYamls(sp.domain);
+      setHitlRequests(hitl.requests);
+      setRefreshKey((k) => k + 1);
+    } catch (e) {
+      console.error('Failed to connect to server sandbox:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshGlobal();
+  }, [refreshGlobal]);
+
+  const appendEvent = (evt: Omit<CopilotEvent, 'id' | 'timestamp'>) => {
+    setEvents((prev) => [
+      ...prev,
+      {
+        ...evt,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      },
+    ]);
+  };
+
+  const handleRunAgent = async (agentId: string, payload?: Record<string, unknown>) => {
+    setCopilotOpen(true);
+    setRunningAgent(true);
+    try {
+      await streamSse(`/api/agents/${agentId}/run`, payload || {}, (evt) => {
+        if (evt.event === 'thought') {
+          appendEvent({
+            type: 'thought',
+            agent_id: evt.agent_id,
+            agent_name: evt.agent_name,
+            content: evt.content,
+          });
+        } else if (evt.event === 'tool_call') {
+          appendEvent({
+            type: 'tool_call',
+            content: `${evt.tool}(${JSON.stringify(evt.args || {})})`,
+          });
+        } else if (evt.event === 'hitl_required') {
+          appendEvent({
+            type: 'hitl_required',
+            content: `${evt.request.title} [${evt.request.id}] — 请在上方待签批队列审批`,
+          });
+          refreshGlobal();
+        } else if (evt.event === 'result') {
+          appendEvent({
+            type: 'result',
+            title: `${agentId} · 沙箱分析结论`,
+            content: evt.conclusion,
+          });
+        }
+      });
+      await refreshGlobal();
+    } catch (e: any) {
+      appendEvent({ type: 'error', content: `执行失败：${e.message}` });
+    } finally {
+      setRunningAgent(false);
+    }
+  };
+
+  const handleHitlDecision = async (req: HitlRequest, approved: boolean) => {
+    await apiPost(`/api/hitl/${req.id}/decision`, {
+      approved,
+      reviewer: '资深实施顾问(桌面端)',
+      comment: approved ? '桌面办公智能体确认放行' : '顾问驳回执行',
+    });
+    appendEvent({
+      type: 'result',
+      title: `HITL 签批完成 [${req.id}]`,
+      content: approved
+        ? `已批准【${req.title}】并签发一次性沙箱执行令牌，请点击主工作区绿色“立即执行”按钮完成操作。`
+        : `已驳回【${req.title}】，操作已记录至不可篡改审计账本。`,
+    });
+    await refreshGlobal();
+  };
+
+  const handleOpenAttribution = (issueKey: string) => {
+    setAttributionIssueKey(issueKey);
+    setActiveModule('attribution');
+  };
+
+  const pendingHitlCount = hitlRequests.filter((r) => r.status === 'PENDING').length;
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50">
+      <TopBar
+        health={health}
+        pendingHitlCount={pendingHitlCount}
+        copilotOpen={copilotOpen}
+        onToggleCopilot={() => setCopilotOpen((v) => !v)}
+        onOpenSpecs={() => setSpecModalOpen(true)}
+        onOpenLlmSettings={() => setLlmModalOpen(true)}
+      />
+
+      <div className="flex-1 flex overflow-hidden">
+        <SidebarNav active={activeModule} onSelect={setActiveModule} />
+
+        <main className="flex-1 overflow-y-auto bg-slate-50/70">
+          {activeModule === 'overview' && (
+            <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'policy' && <PolicyView onRunAgent={handleRunAgent} />}
+          {activeModule === 'metadata' && <MetadataView onRunAgent={handleRunAgent} />}
+          {activeModule === 'etl' && (
+            <EtlMappingView
+              refreshKey={refreshKey}
+              hitlRequests={hitlRequests}
+              onRefreshAll={refreshGlobal}
+              onRunAgent={handleRunAgent}
+            />
+          )}
+          {activeModule === 'quality' && (
+            <QualityTestView
+              refreshKey={refreshKey}
+              onRunAgent={handleRunAgent}
+              onOpenAttribution={handleOpenAttribution}
+            />
+          )}
+          {activeModule === 'init_hist' && (
+            <InitHistCompareView
+              refreshKey={refreshKey}
+              onRunAgent={handleRunAgent}
+              onOpenAttribution={handleOpenAttribution}
+            />
+          )}
+          {activeModule === 'detail_diff' && (
+            <DetailReconcileView
+              refreshKey={refreshKey}
+              onRunAgent={handleRunAgent}
+              onOpenAttribution={handleOpenAttribution}
+            />
+          )}
+          {activeModule === 'attribution' && (
+            <AttributionView initialIssueKey={attributionIssueKey} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'compliance' && (
+            <ComplianceView refreshKey={refreshKey} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'cross_regime' && (
+            <CrossRegimeView refreshKey={refreshKey} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'delivery_docs' && (
+            <DeliveryDocsView refreshKey={refreshKey} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'weekly_report' && (
+            <WeeklyReportView refreshKey={refreshKey} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'deploy_ops' && (
+            <DeployOpsView
+              refreshKey={refreshKey}
+              hitlRequests={hitlRequests}
+              onRefreshAll={refreshGlobal}
+              onRunAgent={handleRunAgent}
+            />
+          )}
+        </main>
+
+        {copilotOpen && (
+          <CopilotPanel
+            agents={agents}
+            events={events}
+            hitlRequests={hitlRequests}
+            running={runningAgent}
+            onRunAgent={handleRunAgent}
+            onHitlDecision={handleHitlDecision}
+            onClearEvents={() => setEvents([])}
+          />
+        )}
+      </div>
+
+      <SpecBrowserModal
+        open={specModalOpen}
+        onClose={() => setSpecModalOpen(false)}
+        agents={agents}
+        domainYamls={domainYamls}
+      />
+      <LlmSettingsModal
+        open={llmModalOpen}
+        onClose={() => setLlmModalOpen(false)}
+        llm={health?.llm}
+        onSaved={refreshGlobal}
+      />
+    </div>
+  );
+}
