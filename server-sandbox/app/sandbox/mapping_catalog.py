@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import csv
+import io
 import re
 import time
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import duckdb
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+
+from app.core.state_store import StateStore
 
 
 REGIME_PATTERNS: List[Tuple[str, str]] = [
@@ -81,17 +87,28 @@ def _sanitize_ident(name: str) -> str:
 
 
 class MappingCatalogEngine:
-    """Mounts and parses enterprise-scale banking RDM IT-Mapping CSV directories (150+ tables, code catalog, interviews)."""
+    """Mounts and parses enterprise-scale banking RDM IT-Mapping CSV directories (150+ tables, code catalog, DS dicts, interviews)."""
 
-    def __init__(self) -> None:
+    def __init__(self, state_store: Optional[StateStore] = None) -> None:
+        self.state_store = state_store
         self.mounted_dir: Optional[str] = None
         self.tables: Dict[str, Dict[str, Any]] = {}
         self.code_catalog: Dict[str, Dict[str, Any]] = {}  # code_table_id -> {name, values: [{code, label}]}
+        self.ds_dict_mappings: Dict[str, Dict[str, Any]] = {}  # target_code_table_id -> {title, pairs, case_sql}
         self.interviews: List[Dict[str, Any]] = []
         self.regime_matrix: Dict[str, int] = {}
         self.load_elapsed_ms: float = 0.0
 
-    def mount_directory(self, dir_path: str) -> Dict[str, Any]:
+        # Auto-restore previously mounted directory if persisted in StateStore
+        if self.state_store:
+            saved_dir = self.state_store.get_kv("mounted_mapping_dir")
+            if saved_dir and Path(saved_dir).is_dir():
+                try:
+                    self.mount_directory(saved_dir, persist=False)
+                except Exception:
+                    pass
+
+    def mount_directory(self, dir_path: str, persist: bool = True) -> Dict[str, Any]:
         p = Path(dir_path).expanduser().resolve()
         if not p.exists() or not p.is_dir():
             raise FileNotFoundError(f"目录不存在或不可访问: {dir_path}")
@@ -99,6 +116,7 @@ class MappingCatalogEngine:
         t0 = time.perf_counter()
         self.tables = {}
         self.code_catalog = {}
+        self.ds_dict_mappings = {}
         self.interviews = []
         regime_counter: Counter[str] = Counter()
 
@@ -106,10 +124,13 @@ class MappingCatalogEngine:
         if not csv_files:
             raise ValueError(f"目录中未找到任何 .csv 文件: {dir_path}")
 
-        # 1. Load code catalog first if present
+        # 1. Load code catalog & DS dictionary mappings first if present
         code_file = p / "代码目录.csv"
         if code_file.exists():
             self._load_code_catalog(code_file)
+        ds_file = p / "DS字典映射.csv"
+        if ds_file.exists():
+            self._load_ds_dict_mappings(ds_file)
 
         # 2. Load interview schedules and RDM mapping tables
         for f in csv_files:
@@ -207,8 +228,56 @@ class MappingCatalogEngine:
 
         self.mounted_dir = str(p)
         self.regime_matrix = dict(regime_counter.most_common())
+
+        # Re-apply any persisted adopted mappings
+        if self.state_store:
+            if persist:
+                self.state_store.set_kv("mounted_mapping_dir", self.mounted_dir)
+            adopted_all = self.state_store.load_all_adopted_mappings()
+            for tname, fmap in adopted_all.items():
+                if tname in self.tables:
+                    for fname, payload in fmap.items():
+                        self._apply_adopted_in_memory(tname, fname, payload)
+
         self.load_elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
         return self.get_summary()
+
+    def _load_ds_dict_mappings(self, path: Path) -> None:
+        raw = path.read_bytes()
+        text = raw.decode("utf-8-sig", errors="replace")
+        reader = csv.reader(text.splitlines())
+        current_tid: Optional[str] = None
+        current_title = ""
+        for row in reader:
+            if not any(c.strip() for c in row):
+                continue
+            c0 = row[0].strip() if len(row) > 0 else ""
+            c1 = row[1].strip() if len(row) > 1 else ""
+            c2 = row[2].strip() if len(row) > 2 else ""
+            c3 = row[3].strip() if len(row) > 3 else ""
+            # Section header row e.g. "1001证件类型-C0001证件类型"
+            m_tid = re.search(r"([A-Z]\d{4})", c0)
+            if m_tid and (not c1 or c1.startswith("Unnamed")):
+                current_tid = m_tid.group(1)
+                current_title = c0
+                self.ds_dict_mappings.setdefault(
+                    current_tid,
+                    {"code_table_id": current_tid, "title": current_title, "pairs": [], "case_sql": ""},
+                )
+                continue
+            if c0 == "源字典码值中文" or not current_tid:
+                continue
+            if c1 and c2:
+                self.ds_dict_mappings[current_tid]["pairs"].append(
+                    {"src_label": c0, "src_code": c1, "tgt_code": c2, "tgt_label": c3}
+                )
+        for tid, entry in self.ds_dict_mappings.items():
+            pairs = entry["pairs"]
+            if pairs:
+                whens = " ".join(
+                    f"WHEN '{p['src_code']}' THEN '{p['tgt_code']}'" for p in pairs[:25]
+                )
+                entry["case_sql"] = f"CASE {{col}} {whens} ELSE NULL END"
 
     def _load_code_catalog(self, path: Path) -> None:
         _, rows = _read_csv_flexible(path)
@@ -254,6 +323,7 @@ class MappingCatalogEngine:
             "total_mapped_fields": total_mapped,
             "overall_coverage_pct": round(total_mapped / max(total_fields, 1) * 100.0, 1),
             "code_tables_loaded": len(self.code_catalog),
+            "ds_dict_mappings_loaded": len(self.ds_dict_mappings),
             "interview_weeks": len(self.interviews),
             "total_interviews": sum(w["count"] for w in self.interviews),
             "regime_matrix": self.regime_matrix,
@@ -316,6 +386,9 @@ class MappingCatalogEngine:
                     expr = f"'{val}'"
             elif "case" in logic.lower() and "when" in logic.lower():
                 expr = logic.replace("\n", " ")
+            elif f.get("code_table_id") in self.ds_dict_mappings and self.ds_dict_mappings[f["code_table_id"]]["case_sql"] and src_col:
+                first_col = re.split(r"[、,，\s]+", src_col.strip())[0]
+                expr = self.ds_dict_mappings[f["code_table_id"]]["case_sql"].format(col=first_col)
             elif src_col:
                 first_col = re.split(r"[、,，\s]+", src_col.strip())[0]
                 expr = f"{first_col} /* 加工说明: {logic[:60]} */" if logic else first_col
@@ -454,3 +527,241 @@ class MappingCatalogEngine:
             "sample_rows": preview_rows,
             "checks": checks,
         }
+
+    # --- v4.0 Direction 1: Batch Regime ETL Bundle (.zip with SQLs + Gap Excel) ---
+
+    def export_regime_etl_bundle_zip(self, regime: str = "") -> bytes:
+        tables = self.list_tables(regime=regime, limit=500)
+        buf = io.BytesIO()
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "未映射缺口字段清单"
+        headers = ["RDM表名", "字段英文名", "字段中文名", "数据类型", "是否主键", "关联码表", "涉及监管制度"]
+        ws.append(headers)
+        hfill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+        hfont = Font(color="FFFFFF", bold=True)
+        for idx in range(1, len(headers) + 1):
+            ws.cell(row=1, column=idx).fill = hfill
+            ws.cell(row=1, column=idx).font = hfont
+
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for tmeta in tables:
+                tname = tmeta["table_name"]
+                etl = self.generate_production_etl(tname)
+                zf.writestr(f"etl/{tname}.sql", etl["sql_code"])
+                detail = self.tables[tname]
+                for f in detail["fields"]:
+                    if not f["is_mapped"]:
+                        ws.append([
+                            tname,
+                            f["field_name"],
+                            f["cn_name"],
+                            f["data_type"],
+                            "PK" if f["is_pk"] else "",
+                            f.get("code_table_id") or "",
+                            ", ".join(f["regimes"]),
+                        ])
+
+            ws.freeze_panes = "A2"
+            xl_buf = io.BytesIO()
+            wb.save(xl_buf)
+            zf.writestr("gap_report.xlsx", xl_buf.getvalue())
+
+        return buf.getvalue()
+
+    # --- v4.0 Direction 2: AI Auto-Mapping Recommendations & One-Click Adoption ---
+
+    def _build_knowledge_index(self) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+        by_field: Dict[str, Dict[str, Any]] = {}
+        by_cn: Dict[str, Dict[str, Any]] = {}
+        for tname, t in self.tables.items():
+            for f in t["fields"]:
+                if not f["is_mapped"]:
+                    continue
+                rec = {
+                    "ref_table": tname,
+                    "source_system": f["source_system"],
+                    "source_table_en": f["source_table_en"],
+                    "source_field_en": f["source_field_en"],
+                    "transform_logic": f["transform_logic"],
+                }
+                fk = f["field_name"].upper()
+                if fk not in by_field:
+                    by_field[fk] = rec
+                ck = f["cn_name"].strip()
+                if ck and ck not in by_cn:
+                    by_cn[ck] = rec
+        return by_field, by_cn
+
+    def recommend_missing_mappings(self, table_name: str) -> Dict[str, Any]:
+        if table_name not in self.tables:
+            raise KeyError(f"未找到 Mapping 表: {table_name}")
+        by_field, by_cn = self._build_knowledge_index()
+        t = self.tables[table_name]
+        recs: List[Dict[str, Any]] = []
+
+        for f in t["fields"]:
+            if f["is_mapped"]:
+                continue
+            fk = f["field_name"].upper()
+            ck = f["cn_name"].strip()
+            cid = f.get("code_table_id")
+            ds_entry = self.ds_dict_mappings.get(cid) if cid else None
+
+            if fk in by_field:
+                ref = by_field[fk]
+                logic = ds_entry["case_sql"].format(col=ref["source_field_en"] or fk) if (ds_entry and ds_entry["case_sql"]) else (ref["transform_logic"] or "直取")
+                recs.append({
+                    "field_name": f["field_name"],
+                    "cn_name": f["cn_name"],
+                    "confidence": 0.94,
+                    "reason": f"同字段名精确匹配已映射标杆表《{ref['ref_table']}》" + (f" + 注入 DS 码表 {cid}" if ds_entry else ""),
+                    "source_system": ref["source_system"] or "DWD",
+                    "source_table_en": ref["source_table_en"],
+                    "source_field_en": ref["source_field_en"],
+                    "transform_logic": logic,
+                })
+            elif ck and ck in by_cn:
+                ref = by_cn[ck]
+                logic = ds_entry["case_sql"].format(col=ref["source_field_en"] or fk) if (ds_entry and ds_entry["case_sql"]) else (ref["transform_logic"] or "直取")
+                recs.append({
+                    "field_name": f["field_name"],
+                    "cn_name": f["cn_name"],
+                    "confidence": 0.86,
+                    "reason": f"业务中文口径匹配已映射表《{ref['ref_table']}》" + (f" + 注入 DS 码表 {cid}" if ds_entry else ""),
+                    "source_system": ref["source_system"] or "DWD",
+                    "source_table_en": ref["source_table_en"],
+                    "source_field_en": ref["source_field_en"],
+                    "transform_logic": logic,
+                })
+            elif ds_entry and ds_entry["case_sql"]:
+                recs.append({
+                    "field_name": f["field_name"],
+                    "cn_name": f["cn_name"],
+                    "confidence": 0.78,
+                    "reason": f"命中 DS 字典映射规则 [{ds_entry['title']}]，自动编译 CASE WHEN 转换表达式",
+                    "source_system": "DWD",
+                    "source_table_en": t["source_tables"][0] if t["source_tables"] else "ODS_SRC_TABLE A",
+                    "source_field_en": f"a.{f['field_name']}",
+                    "transform_logic": ds_entry["case_sql"].format(col=f"a.{f['field_name']}"),
+                })
+
+        return {
+            "table_name": table_name,
+            "unmapped_total": t["unmapped_count"],
+            "recommended_count": len(recs),
+            "recommendations": recs,
+        }
+
+    def _apply_adopted_in_memory(self, table_name: str, field_name: str, payload: Dict[str, Any]) -> bool:
+        t = self.tables[table_name]
+        updated = False
+        for f in t["fields"]:
+            if f["field_name"] == field_name:
+                f["source_system"] = payload.get("source_system", f["source_system"])
+                f["source_table_en"] = payload.get("source_table_en", f["source_table_en"])
+                f["source_field_en"] = payload.get("source_field_en", f["source_field_en"])
+                f["transform_logic"] = payload.get("transform_logic", f["transform_logic"])
+                f["is_mapped"] = True
+                updated = True
+                break
+        if updated:
+            mapped_cnt = sum(1 for f in t["fields"] if f["is_mapped"])
+            t["mapped_count"] = mapped_cnt
+            t["unmapped_count"] = t["field_count"] - mapped_cnt
+            t["coverage_pct"] = round(mapped_cnt / max(t["field_count"], 1) * 100.0, 1)
+        return updated
+
+    def adopt_mapping_recommendations(self, table_name: str, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        if table_name not in self.tables:
+            raise KeyError(f"未找到 Mapping 表: {table_name}")
+        adopted = 0
+        for item in items:
+            fname = item.get("field_name")
+            if not fname:
+                continue
+            if self._apply_adopted_in_memory(table_name, fname, item):
+                adopted += 1
+                if self.state_store:
+                    self.state_store.save_adopted_mapping(table_name, fname, item)
+        t = self.tables[table_name]
+        return {
+            "table_name": table_name,
+            "adopted_count": adopted,
+            "mapped_count": t["mapped_count"],
+            "field_count": t["field_count"],
+            "coverage_pct": t["coverage_pct"],
+        }
+
+    # --- v4.0 Direction 3: Upstream ODS/DWD Source Table Change Impact Analysis ---
+
+    def list_source_tables(self, limit: int = 80) -> List[Dict[str, Any]]:
+        src_map: Dict[str, Dict[str, Any]] = {}
+        for tname, t in self.tables.items():
+            for f in t["fields"]:
+                st = f.get("source_table_en", "").strip()
+                if not st:
+                    continue
+                # Normalize table token (first ASCII identifier)
+                m = re.search(r"([A-Za-z][A-Za-z0-9_]{2,})", st)
+                token = m.group(1) if m else st[:40]
+                entry = src_map.setdefault(
+                    token,
+                    {"source_table": token, "rdm_tables": set(), "regimes": set(), "field_refs": 0},
+                )
+                entry["rdm_tables"].add(tname)
+                entry["regimes"].update(f["regimes"])
+                entry["field_refs"] += 1
+
+        out = [
+            {
+                "source_table": v["source_table"],
+                "rdm_table_count": len(v["rdm_tables"]),
+                "rdm_tables": sorted(v["rdm_tables"])[:8],
+                "regimes": sorted(v["regimes"]),
+                "field_refs": v["field_refs"],
+            }
+            for v in src_map.values()
+        ]
+        out.sort(key=lambda x: (-x["rdm_table_count"], -x["field_refs"], x["source_table"]))
+        return out[:limit]
+
+    def analyze_source_impact(self, query: str) -> Dict[str, Any]:
+        q = query.strip().lower()
+        if not q:
+            return {"query": query, "impacted_rdm_tables": [], "impacted_regimes": [], "matches": []}
+
+        matches: List[Dict[str, Any]] = []
+        rdm_tables: set[str] = set()
+        regimes: set[str] = set()
+
+        for tname, t in self.tables.items():
+            for f in t["fields"]:
+                haystack = " ".join([
+                    f.get("source_table_en", ""),
+                    f.get("source_table_cn", ""),
+                    f.get("source_field_en", ""),
+                    f.get("transform_logic", ""),
+                ]).lower()
+                if q in haystack:
+                    rdm_tables.add(tname)
+                    regimes.update(f["regimes"])
+                    matches.append({
+                        "rdm_table": tname,
+                        "rdm_field": f["field_name"],
+                        "rdm_field_cn": f["cn_name"],
+                        "source_table_en": f["source_table_en"],
+                        "source_field_en": f["source_field_en"],
+                        "transform_logic": f["transform_logic"],
+                        "regimes": f["regimes"],
+                    })
+
+        return {
+            "query": query,
+            "impacted_rdm_count": len(rdm_tables),
+            "impacted_rdm_tables": sorted(rdm_tables),
+            "impacted_regimes": sorted(regimes),
+            "total_field_matches": len(matches),
+            "matches": matches[:100],
+        }
+

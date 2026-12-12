@@ -79,6 +79,10 @@ class MountCatalogBody(BaseModel):
     dir_path: str
 
 
+class AdoptMappingsBody(BaseModel):
+    items: list[Dict[str, Any]]
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -514,5 +518,48 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             return res
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+
+    # --- v4.0: Batch Regime ZIP, AI Missing-Mapping Recommendations, ODS Impact Analysis ---
+
+    @r.get("/mapping-catalog/export-bundle.zip")
+    def export_regime_bundle(regime: str = "") -> Response:
+        payload = mapping_catalog.export_regime_etl_bundle_zip(regime=regime)
+        tag = regime.replace("/", "_") or "ALL"
+        audit.record("03_etl_synth_engineer", "EXPORT_REGIME_ZIP", tag, "SUCCESS", {"bytes": len(payload)})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="RegPilot_ETL_Bundle_{tag}.zip"'},
+        )
+
+    @r.get("/mapping-catalog/tables/{table_name}/recommendations")
+    def get_mapping_recommendations(table_name: str) -> Dict[str, Any]:
+        try:
+            return mapping_catalog.recommend_missing_mappings(table_name)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/mapping-catalog/tables/{table_name}/adopt")
+    def adopt_mappings(table_name: str, body: AdoptMappingsBody) -> Dict[str, Any]:
+        try:
+            res = mapping_catalog.adopt_mapping_recommendations(table_name, body.items)
+            audit.record(
+                "desktop-user",
+                "ADOPT_AI_MAPPINGS",
+                table_name,
+                "SUCCESS",
+                {"adopted": res["adopted_count"], "new_coverage": res["coverage_pct"]},
+            )
+            return res
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/mapping-catalog/sources")
+    def list_catalog_sources() -> Dict[str, Any]:
+        return {"sources": mapping_catalog.list_source_tables()}
+
+    @r.get("/mapping-catalog/impact")
+    def analyze_catalog_impact(query: str = "") -> Dict[str, Any]:
+        return mapping_catalog.analyze_source_impact(query)
 
     return r

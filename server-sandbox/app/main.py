@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,6 +12,7 @@ from app.core.audit import AuditLedger
 from app.core.hitl import HitlGateManager
 from app.core.llm_engine import DualModeLlmEngine
 from app.core.spec_loader import SpecRegistry
+from app.core.state_store import StateStore
 from app.sandbox.etl_synth import EtlSynthEngine
 from app.sandbox.mapping_catalog import MappingCatalogEngine
 from app.sandbox.reconcile import ReconciliationEngine
@@ -19,10 +21,11 @@ from app.sandbox.ssh_deploy import SshDeployEngine
 from app.sandbox.warehouse import SandboxWarehouse
 
 
-def create_app() -> FastAPI:
+def create_app(db_path: Optional[Path] = None) -> FastAPI:
     specs_dir = Path(__file__).resolve().parents[2] / "specs"
     specs = SpecRegistry.load(specs_dir)
-    audit = AuditLedger()
+    audit = AuditLedger(db_path=db_path)
+    state_store = StateStore(db_path=db_path)
     hitl = HitlGateManager(audit)
     llm = DualModeLlmEngine()
     warehouse = SandboxWarehouse()
@@ -30,7 +33,7 @@ def create_app() -> FastAPI:
     recon = ReconciliationEngine(warehouse)
     ssh = SshDeployEngine(audit)
     sql_console = SqlSandboxConsole(warehouse, audit)
-    mapping_catalog = MappingCatalogEngine()
+    mapping_catalog = MappingCatalogEngine(state_store=state_store)
     orchestrator = MasterOrchestrator(
         specs=specs,
         warehouse=warehouse,
@@ -85,4 +88,5 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+_default_db = Path(__file__).resolve().parents[1] / ".regpilot_state.db"
+app = create_app(db_path=_default_db)
