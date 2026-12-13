@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TopBar } from '../components/TopBar';
 import { SidebarNav } from '../components/SidebarNav';
 import { SpecBrowserModal } from '../components/SpecBrowserModal';
@@ -8,7 +8,7 @@ import { CommandPalette } from '../components/CommandPalette';
 import { CoreProductivityView } from '../views/CoreProductivityView';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v68.0 badge and RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v69.0 badge and RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     render(
@@ -30,7 +30,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v68.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v69.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -111,15 +111,28 @@ describe('RegPilot Desktop Workbench Components', () => {
     expect(onResetSandbox).toHaveBeenCalledTimes(1);
   });
 
-  it('renders v68 CoreProductivityView with 5 pillar tabs and Auto-Pilot trigger', () => {
+  it('renders v69 CoreProductivityView with 5 pillar tabs and Auto-Pilot trigger', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({}),
+        json: async () => ({
+          estimated_man_days_saved: 5.5,
+          efficiency_multiplier: '3.8x',
+          reusable_assets_count: 4,
+          manual_ledgers_built: 1,
+          adopted_interview_mappings: 2,
+          completed_steps: 3,
+          total_steps: 5,
+          readiness_pct: 60,
+          items: [],
+        }),
       })
     );
     render(<CoreProductivityView refreshKey={0} />);
+    await waitFor(() => {
+      expect(screen.getByText(/5.5 人天/)).toBeTruthy();
+    });
     expect(screen.getByText(/AI 实施五大核心生产力中心/)).toBeTruthy();
     expect(screen.getByText(/一键自治跑通五大引擎/)).toBeTruthy();
     expect(screen.getByText(/访谈→IT-Mapping 抽取/)).toBeTruthy();

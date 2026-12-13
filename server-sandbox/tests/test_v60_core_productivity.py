@@ -197,6 +197,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
         names = zf.namelist()
         assert len(names) >= 16
 
-    # OpenAPI endpoint count now >= 124!
+    # v69.0 Platform Health & Productivity Summary (125+ OpenAPI!)
+    hs = client.get("/api/core-prod/health-summary").json()
+    assert hs["status"] == "HEALTHY" and hs["readiness_pct"] == 100.0
+
+    # OpenAPI endpoint count now >= 125!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 124
+    assert len(openapi["paths"]) >= 125

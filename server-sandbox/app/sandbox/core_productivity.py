@@ -1370,3 +1370,24 @@ class CoreProductivityEngine:
                 json.dumps(self.export_full_snapshot_json(), ensure_ascii=False, indent=2).encode("utf-8"),
             )
         return buf.getvalue()
+
+    def get_platform_health_summary(self) -> Dict[str, Any]:
+        """v69.0: 供外部 PMO / 银行监控大屏拉取的一站式全站健康与 AI 生产力摘要。"""
+        roi = self.get_roi_metrics()
+        rdy = self.get_readiness_checklist()
+        ast = self.get_asset_reuse_stats()
+        triage = self.triage_test_diffs()
+        resolved_cnt = sum(1 for c in triage["cases"] if c.get("resolved"))
+        return {
+            "platform": "RegPilot SDD Workbench",
+            "version": "v69.0",
+            "status": "HEALTHY",
+            "readiness_pct": rdy["readiness_pct"],
+            "estimated_man_days_saved": roi["estimated_man_days_saved"],
+            "efficiency_multiplier": roi["efficiency_multiplier"],
+            "diffs_total": triage["total_diffs"],
+            "diffs_resolved": resolved_cnt,
+            "reusable_assets": ast["total_assets"],
+            "total_asset_reuse_hits": ast["total_reuse_hits"],
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }

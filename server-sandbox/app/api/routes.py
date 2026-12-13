@@ -1603,4 +1603,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Ultimate_16in1_Delivery_Pack.zip"'},
         )
 
+    @r.get("/core-prod/health-summary")
+    def cp_health_summary() -> Dict[str, Any]:
+        return core_prod.get_platform_health_summary()
+
     return r

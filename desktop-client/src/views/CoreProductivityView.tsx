@@ -45,6 +45,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   const [materializeMsg, setMaterializeMsg] = useState('');
   const [remediationMsg, setRemediationMsg] = useState('');
   const [weeklyBrief, setWeeklyBrief] = useState<any>(null);
+  const [copiedBrief, setCopiedBrief] = useState(false);
   const [autopilotRes, setAutopilotRes] = useState<any>(null);
   const [autopilotRunning, setAutopilotRunning] = useState(false);
   const [mergeSqlMap, setMergeSqlMap] = useState<Record<string, string>>({});
@@ -297,7 +298,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v68.0 · 124+ API 终极交付版
+              SDD v69.0 · 125+ API 终极交付版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -991,9 +992,23 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
             </div>
           </div>
           {weeklyBrief && (
-            <pre className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5 whitespace-pre-wrap text-slate-700 font-sans">
-              {weeklyBrief.markdown}
-            </pre>
+            <div className="space-y-1.5">
+              <div className="flex justify-end">
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(weeklyBrief.markdown || '');
+                    setCopiedBrief(true);
+                    setTimeout(() => setCopiedBrief(false), 2000);
+                  }}
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[11px] cursor-pointer"
+                >
+                  {copiedBrief ? '✓ 已复制 Markdown 到剪贴板' : '一键复制发飞书/企微群'}
+                </button>
+              </div>
+              <pre className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5 whitespace-pre-wrap text-slate-700 font-sans">
+                {weeklyBrief.markdown}
+              </pre>
+            </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {docTemplates.map((tpl: any) => (
