@@ -1188,3 +1188,65 @@ class CoreProductivityEngine:
         buf = io.BytesIO()
         doc.save(buf)
         return buf.getvalue()
+
+    # ------------------------------------------------------------------
+    # v66.0 Interview Mapping .xlsx, Asset Reuse Stats & Full JSON Snapshot
+    # ------------------------------------------------------------------
+    def export_interview_mapping_xlsx(self) -> bytes:
+        """v66-1: 将最新访谈抽取的 IT-Mapping 导出为标准评审 Excel (.xlsx)。"""
+        data = self.store.get_kv("v60_last_interview_mapping", None)
+        if not data:
+            data = self.extract_mapping_from_interview(
+                "借据余额从 ods_core_loan 的 principal_bal 映射到 dkye\n行业分类码大概取自 ods_cust_cif 的 ind_cd"
+            )
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "IT-Mapping草案"
+        ws.append(["编号", "目标表", "目标字段", "源系统表", "源字段", "加工逻辑", "置信度(%)", "风险等级", "访谈原文"])
+        for m in data.get("mappings", []):
+            ws.append(
+                [
+                    m.get("id", ""),
+                    m.get("target_table", ""),
+                    m.get("target_field", ""),
+                    m.get("source_table", ""),
+                    m.get("source_field", ""),
+                    m.get("transform_rule", ""),
+                    m.get("confidence_pct", 0),
+                    m.get("risk_level", ""),
+                    m.get("source_quote", ""),
+                ]
+            )
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def get_asset_reuse_stats(self) -> Dict[str, Any]:
+        """v66-2: 过程资产库分类统计与高频复用排行榜。"""
+        assets = self.list_reusable_assets()["assets"]
+        by_cat: Dict[str, int] = {}
+        total_reuses = 0
+        for a in assets:
+            cat = a.get("category", "OTHER")
+            by_cat[cat] = by_cat.get(cat, 0) + 1
+            total_reuses += int(a.get("reuse_count", 0))
+        top_assets = sorted(assets, key=lambda x: int(x.get("reuse_count", 0)), reverse=True)[:3]
+        return {
+            "total_assets": len(assets),
+            "total_reuse_hits": total_reuses,
+            "by_category": by_cat,
+            "top_reused": [{"asset_id": x["asset_id"], "title": x["title"], "reuse_count": x["reuse_count"]} for x in top_assets],
+        }
+
+    def export_full_snapshot_json(self) -> Dict[str, Any]:
+        """v66-3: 导出五大核心中心完整结构化项目快照 (JSON)。"""
+        return {
+            "snapshot_version": "regpilot-core-prod/v66",
+            "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "roi": self.get_roi_metrics(),
+            "last_interview_mapping": self.store.get_kv("v60_last_interview_mapping", None),
+            "last_policy_dq": self.store.get_kv("v60_last_policy_dq", None),
+            "diff_triage": self.triage_test_diffs(),
+            "manual_ledgers": self.list_manual_ledgers(),
+            "asset_stats": self.get_asset_reuse_stats(),
+        }

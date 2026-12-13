@@ -169,6 +169,16 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     dossier = client.get("/api/core-prod/go-live-dossier.docx")
     assert dossier.status_code == 200 and dossier.content[:4] == b"PK\x03\x04"
 
-    # OpenAPI endpoint count now >= 117!
+    # v66.0 Interview Mapping .xlsx, Asset Reuse Stats & Full Snapshot (120+ OpenAPI!)
+    mx = client.get("/api/core-prod/interview/export-mapping.xlsx")
+    assert mx.status_code == 200 and mx.content[:4] == b"PK\x03\x04"
+
+    ast_stats = client.get("/api/core-prod/assets/stats").json()
+    assert ast_stats["total_assets"] >= 4 and ast_stats["total_reuse_hits"] >= 10
+
+    snap = client.get("/api/core-prod/snapshot/export.json").json()
+    assert snap["snapshot_version"] == "regpilot-core-prod/v66"
+
+    # OpenAPI endpoint count now >= 120!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 117
+    assert len(openapi["paths"]) >= 120

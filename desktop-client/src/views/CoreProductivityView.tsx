@@ -70,6 +70,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
 
   // Pillar 4: Process Assets
   const [assets, setAssets] = useState<any[]>([]);
+  const [assetStats, setAssetStats] = useState<any>(null);
   const [assetQuery, setAssetQuery] = useState('');
   const [harvestMsg, setHarvestMsg] = useState('');
 
@@ -86,8 +87,12 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   };
 
   const loadAssets = async (q = assetQuery) => {
-    const res = await apiGet<{ assets: any[] }>(`/api/core-prod/assets?q=${encodeURIComponent(q)}`);
+    const [res, st] = await Promise.all([
+      apiGet<{ assets: any[] }>(`/api/core-prod/assets?q=${encodeURIComponent(q)}`),
+      apiGet('/api/core-prod/assets/stats'),
+    ]);
     setAssets(res.assets || []);
+    setAssetStats(st);
   };
 
   const loadDocs = async () => {
@@ -282,7 +287,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v65.0 投产总控版
+              SDD v66.0 · 120+ API 全景版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -449,6 +454,13 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                     >
                       物理数仓 Schema 实证探活
                     </button>
+                    <a
+                      href="/api/core-prod/interview/export-mapping.xlsx"
+                      className="flex items-center gap-1 px-3 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-medium"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>导出评审 Excel</span>
+                    </a>
                   </div>
                 </div>
                 {generatedEtl && (
@@ -829,6 +841,17 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
               {harvestMsg}
             </div>
           )}
+          {assetStats && (
+            <div className="flex flex-wrap items-center gap-3 text-xs bg-blue-50/60 border border-blue-100 px-3.5 py-2 rounded-lg text-blue-900">
+              <span>资产总数：<b>{assetStats.total_assets}</b></span>
+              <span>累计跨项目复用：<b>{assetStats.total_reuse_hits} 次</b></span>
+              {Object.entries(assetStats.by_category || {}).map(([k, v]) => (
+                <span key={k} className="px-2 py-0.5 rounded bg-white border border-blue-200 font-mono text-[10px]">
+                  {k}: {String(v)}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {assets.map((a: any) => (
               <div key={a.asset_id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs">
@@ -877,6 +900,14 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
               >
                 <FileDown className="w-3.5 h-3.5" />
                 <span>投产上线总评档案 (.docx)</span>
+              </a>
+              <a
+                href="/api/core-prod/snapshot/export.json"
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
+              >
+                导出项目快照 (.json)
               </a>
               <a
                 href="/api/core-prod/docs/bundle.zip"

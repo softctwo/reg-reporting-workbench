@@ -1553,4 +1553,24 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_GoLive_Dossier.docx"'},
         )
 
+    # --- v66.0: Interview Mapping .xlsx, Asset Reuse Stats & Full Project Snapshot ---
+
+    @r.get("/core-prod/interview/export-mapping.xlsx")
+    def cp_export_interview_mapping_xlsx() -> Response:
+        payload = core_prod.export_interview_mapping_xlsx()
+        audit.record("02_metadata_analyst", "EXPORT_INTERVIEW_MAPPING_XLSX", "RegPilot_Interview_Mapping.xlsx", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Interview_Mapping.xlsx"'},
+        )
+
+    @r.get("/core-prod/assets/stats")
+    def cp_asset_reuse_stats() -> Dict[str, Any]:
+        return core_prod.get_asset_reuse_stats()
+
+    @r.get("/core-prod/snapshot/export.json")
+    def cp_export_full_snapshot() -> Dict[str, Any]:
+        return core_prod.export_full_snapshot_json()
+
     return r
