@@ -1,6 +1,11 @@
-# RegPilot · 监管报送项目实施工作台（SDD v88.0 Phase 1 架构瘦身与安全底座版）
+# RegPilot · 监管报送项目实施工作台（SDD v100.0 GA 商业银行监管实施旗舰正式版）
 
-面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **158+ 生产级 OpenAPI 接口**、**多银行项目空间隔离**、**后端强制 RBAC 权限门禁**、**19 件套终极结项交付大礼包** 与 **13 份 SDD Agent YAML 契约**。
+面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **168+ 生产级 OpenAPI 接口**、**多银行项目空间隔离**、**后端强制 RBAC 权限门禁**、**银行内网离线 Docker Compose 一键部署包**、**19 件套终极结项交付大礼包** 与 **13 份 SDD Agent YAML 契约**。
+
+## v89.0 ~ v100.0 GA 里程碑（Phase 2 ~ Phase 4 全链路收官）
+- **v89.0 ~ v92.0 · 深度 AI 与语音引擎**：双模 LLM 结构化语义访谈抽取（支持 OpenAI/DeepSeek/vLLM 与离线确定性引擎无缝切换）、`.wav/.mp3/.m4a` 会议录音元数据热词转写流水线、统一本地 RAG 跨库判例/过程资产/避坑检索、交互式 ASR 金标准语料校对与词典反哺闭环。
+- **v93.0 ~ v96.0 · 银行生产实战最后一公里**：免登录 Token 鉴权的独立分行补录 Web 门户（`/?branch_portal=LDG-001&token=...`）、外部数据库只读限流采样 DQ 探活、双 CSV 真实大表主键对齐对账引擎、监管修订发文六层血缘穿透影响评估。
+- **v97.0 ~ v100.0 GA · 私有化交付正式版**：`deploy/` 目录提供银行内网 5 分钟离线 `docker-compose.yml` + Nginx 一键私有化部署包与离线镜像迁移指南，全仓 **24/24 Pytest** + **11/11 零警告 Vitest** + **Vite 生产构建**全绿门禁。
 
 ## v85.0 ~ v88.0 Phase 1 架构瘦身与企业安全底座
 - **v85.0 后端路由与核心引擎模块化拆分**：将 `routes.py` 拆出 `app/api/routers/core_prod_router.py` 与 `specialized_router.py`，将 `core_productivity.py` 高阶扩展抽离为 `CoreProdExtensionsMixin`，158+ 路由 100% 向后兼容。

@@ -31,6 +31,7 @@ import { CrossRegimeView } from './views/CrossRegimeView';
 import { DeliveryDocsView } from './views/DeliveryDocsView';
 import { WeeklyReportView } from './views/WeeklyReportView';
 import { DeployOpsView } from './views/DeployOpsView';
+import { BranchPortalView } from './views/BranchPortalView';
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<ModuleId>('core_productivity');
@@ -48,6 +49,13 @@ export default function App() {
   const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
   const [activeRole, setActiveRole] = useState('PMO');
   const [activeProjectId, setActiveProjectId] = useState('default');
+  const [portalParams, setPortalParams] = useState<{ ledgerId: string; token: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sp = new URLSearchParams(window.location.search);
+    const lid = sp.get('branch_portal');
+    const tok = sp.get('token');
+    return lid && tok ? { ledgerId: lid, token: tok } : null;
+  });
 
   useEffect(() => {
     setApiWorkspaceContext(activeProjectId, activeRole);
@@ -182,6 +190,20 @@ export default function App() {
   };
 
   const pendingHitlCount = hitlRequests.filter((r) => r.status === 'PENDING').length;
+
+  if (portalParams) {
+    return (
+      <BranchPortalView
+        ledgerId={portalParams.ledgerId}
+        token={portalParams.token}
+        onExit={() => {
+          setPortalParams(null);
+          window.history.replaceState({}, '', window.location.pathname);
+          refreshGlobal();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50">

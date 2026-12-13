@@ -17,6 +17,7 @@ import {
 import { apiGet, apiPost } from '../api/client';
 import { AsrWorkbenchPanel } from './core-prod/AsrWorkbenchPanel';
 import { TopStatusBanners } from './core-prod/TopStatusBanners';
+import { ProductionSuiteDrawer } from './core-prod/ProductionSuiteDrawer';
 
 type PillarTab = 'interview' | 'policy_dq' | 'diff_ledger' | 'assets' | 'docs';
 
@@ -460,7 +461,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v88.0 · 158+ API Phase 1 架构底座
+              SDD v100.0 GA · 168+ API 商业银行监管旗舰正式版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1419,6 +1420,18 @@ export function CoreProductivityView({
           )}
         </div>
       )}
+
+      {/* Phase 2 & 3: Audio ASR, Local RAG, External DQ Sample & Policy Lineage Impact */}
+      <ProductionSuiteDrawer
+        onAudioTranscribed={(data) => {
+          setAsrCorrectRes(data.asr_correction);
+          if (data.asr_correction?.corrected_transcript) {
+            setInterviewNotes(data.asr_correction.corrected_transcript);
+          }
+          setExtractRes(data.mapping_extraction);
+          setSchemaVerifyRes(data.schema_verification);
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,27 @@
+services:
+  regpilot-sandbox:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: regpilot-sandbox
+    restart: unless-stopped
+    environment:
+      - REGPILOT_ASR_URL=${REGPILOT_ASR_URL:-}
+    volumes:
+      - regpilot_state:/app/state
+    ports:
+      - "8000:8000"
+
+  regpilot-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    container_name: regpilot-web
+    restart: unless-stopped
+    depends_on:
+      - regpilot-sandbox
+    ports:
+      - "8080:80"
+
+volumes:
+  regpilot_state:

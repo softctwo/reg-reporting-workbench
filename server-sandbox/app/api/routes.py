@@ -1142,4 +1142,12 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     from app.api.routers.core_prod_router import build_core_prod_router
     r.include_router(build_core_prod_router(ctx))
 
+    # --- v89.0 ~ v92.0: Phase 2 Dual-Mode LLM, Audio ASR, Local RAG & Corpus Studio ---
+    from app.api.routers.phase2_router import build_phase2_router
+    r.include_router(build_phase2_router(ctx))
+
+    # --- v93.0 ~ v96.0: Phase 3 Branch Portal, External DQ Sample, Dual CSV & Policy Impact ---
+    from app.api.routers.phase3_router import build_phase3_router
+    r.include_router(build_phase3_router(ctx))
+
     return r

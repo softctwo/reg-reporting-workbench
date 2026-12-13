@@ -8,9 +8,11 @@ import { CommandPalette } from '../components/CommandPalette';
 import { CoreProductivityView } from '../views/CoreProductivityView';
 import { AsrWorkbenchPanel } from '../views/core-prod/AsrWorkbenchPanel';
 import { TopStatusBanners } from '../views/core-prod/TopStatusBanners';
+import { ProductionSuiteDrawer } from '../views/core-prod/ProductionSuiteDrawer';
+import { BranchPortalView } from '../views/BranchPortalView';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v88.0 badge, project isolation & RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v100.0 GA badge, project isolation & RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     const onChangeProject = vi.fn();
@@ -35,7 +37,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v88.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v100.0 GA/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -233,5 +235,35 @@ describe('RegPilot Desktop Workbench Components', () => {
     expect(screen.getByText(/驻场早会行动清单/)).toBeTruthy();
     expect(screen.getByText(/Auto-Pilot 五大核心引擎/)).toBeTruthy();
     expect(screen.getByText(/4\/5 \(80%\)/)).toBeTruthy();
+  });
+
+  it('renders Phase 2 & 3 ProductionSuiteDrawer with audio upload, RAG & policy impact (v100)', () => {
+    render(<ProductionSuiteDrawer />);
+    expect(screen.getByText(/Phase 2 & 3 深度 AI 与生产实战直通车/)).toBeTruthy();
+    expect(screen.getByText(/上传会议录音/)).toBeTruthy();
+    expect(screen.getByText(/本地 RAG 跨库判例/)).toBeTruthy();
+    expect(screen.getByText(/监管修订发文六层血缘穿透/)).toBeTruthy();
+  });
+
+  it('renders independent BranchPortalView for token-authenticated branch submission (v93)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ledger_id: 'LDG-001',
+          table_name: 'manual_supp_green_lgfv',
+          display_name: '绿色金融专项补录台账',
+          branch_task: { branch: '苏州分行', status: 'PENDING', deadline: '2026-12-31 18:00' },
+        }),
+      })
+    );
+    render(<BranchPortalView ledgerId="LDG-001" token="BR-TEST-01" />);
+    await waitFor(() => {
+      expect(screen.getByText('苏州分行')).toBeTruthy();
+    });
+    expect(screen.getByText(/RegPilot 分行独立补录门户/)).toBeTruthy();
+    expect(screen.getByText(/确认提交补录明细至总行台账/)).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

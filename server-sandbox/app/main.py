@@ -42,6 +42,8 @@ from app.sandbox.delivery_collab import DeliveryCollabEngine
 from app.sandbox.smart_patrol import SmartPatrolEngine
 from app.sandbox.core_productivity import CoreProductivityEngine
 from app.sandbox.asr_optimizer import BankingAsrOptimizer
+from app.sandbox.ai_intelligence import AiIntelligenceEngine
+from app.sandbox.production_bridge import ProductionBridgeEngine
 from app.sandbox.warehouse import SandboxWarehouse
 from app.sandbox.wbs_planner import WbsPlannerEngine
 
@@ -104,6 +106,8 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     smart_patrol = SmartPatrolEngine(warehouse, specs, reg_analytics, specialized_reg, delivery_collab, audit)
     core_prod = CoreProductivityEngine(warehouse, state_store, project_tickets)
     asr_opt = BankingAsrOptimizer(warehouse, state_store)
+    ai_intelligence = AiIntelligenceEngine(llm, asr_opt, core_prod, delivery_collab, state_store)
+    prod_bridge = ProductionBridgeEngine(warehouse, state_store, core_prod)
 
     audit.record(
         actor="system",
@@ -185,6 +189,8 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "smart_patrol": smart_patrol,
                 "core_prod": core_prod,
                 "asr_opt": asr_opt,
+                "ai_intelligence": ai_intelligence,
+                "prod_bridge": prod_bridge,
             }
         )
     )
