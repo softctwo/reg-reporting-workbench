@@ -1664,4 +1664,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Audit_QA_Handbook.docx"'},
         )
 
+    @r.get("/core-prod/delivery-inventory")
+    def cp_delivery_inventory() -> Dict[str, Any]:
+        return core_prod.get_delivery_inventory()
+
     return r

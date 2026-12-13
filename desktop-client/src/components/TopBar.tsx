@@ -38,7 +38,7 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
-          SDD v77.0
+          SDD v78.0
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
           <span>项目：</span>
@@ -102,10 +102,10 @@ export function TopBar({
         <a
           href="/api/core-prod/ultimate-delivery-pack.zip"
           className="hidden 2xl:flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-medium transition"
-          title="一键下载终极 16 件套项目结项交付大礼包 (.zip)"
+          title="一键下载终极 19 件套项目结项交付大礼包 (.zip)"
         >
           <FileDown className="w-3.5 h-3.5 text-blue-600" />
-          <span>16件套交付包</span>
+          <span>19件套交付包</span>
         </a>
 
         <a

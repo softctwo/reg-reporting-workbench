@@ -915,9 +915,6 @@ class CoreProductivityEngine:
         doc.save(buf)
         return buf.getvalue()
 
-    # ------------------------------------------------------------------
-    # v63.0 End-to-End Automation: Interview->ETL, Rules SQL, Diff Dispatch, Brief
-    # ------------------------------------------------------------------
     def generate_etl_from_interview_mappings(
         self,
         mappings: List[Dict[str, Any]],
@@ -1189,9 +1186,6 @@ class CoreProductivityEngine:
         doc.save(buf)
         return buf.getvalue()
 
-    # ------------------------------------------------------------------
-    # v66.0 Interview Mapping .xlsx, Asset Reuse Stats & Full JSON Snapshot
-    # ------------------------------------------------------------------
     def export_interview_mapping_xlsx(self) -> bytes:
         """v66-1: 将最新访谈抽取的 IT-Mapping 导出为标准评审 Excel (.xlsx)。"""
         data = self.store.get_kv("v60_last_interview_mapping", None)
@@ -1338,6 +1332,7 @@ class CoreProductivityEngine:
             zf.writestr("01_Word交付文档/RegPilot_Mapping_Clarification_List.docx", self.export_clarification_list_docx())
             zf.writestr("01_Word交付文档/RegPilot_Regulator_Explanation_Letter.docx", self.export_regulator_explanation_letter_docx())
             zf.writestr("01_Word交付文档/RegPilot_GoLive_Dossier.docx", self.export_go_live_dossier_docx())
+            zf.writestr("01_Word交付文档/RegPilot_Audit_QA_Handbook.docx", self.export_audit_qa_handbook_docx())
 
             # 2. 3 Excel workpapers
             zf.writestr("02_Excel数据底稿/01_IT_Mapping_评审草案.xlsx", self.export_interview_mapping_xlsx())
@@ -1368,6 +1363,14 @@ class CoreProductivityEngine:
             zf.writestr(
                 "04_过程资产与快照/02_全项目结构化快照.json",
                 json.dumps(self.export_full_snapshot_json(), ensure_ascii=False, indent=2).encode("utf-8"),
+            )
+            zf.writestr(
+                "05_知识库与培训手册/01_项目交付总览白皮书.md",
+                self.export_executive_report_md().encode("utf-8"),
+            )
+            zf.writestr(
+                "05_知识库与培训手册/02_过程资产复用手册.md",
+                self.export_assets_handbook_md().encode("utf-8"),
             )
         return buf.getvalue()
 
@@ -1610,3 +1613,19 @@ class CoreProductivityEngine:
         buf = io.BytesIO()
         doc.save(buf)
         return buf.getvalue()
+
+    def get_delivery_inventory(self) -> Dict[str, Any]:
+        """v78.0: 返回终极 19 件套项目交付大礼包的完整目录清单。"""
+        items = [
+            {"group": "01_Word交付文档", "count": 10, "format": ".docx", "desc": "6大核心交付报告 + 澄清单 + 监管说明函 + 投产总评 + 迎检Q&A手册"},
+            {"group": "02_Excel数据底稿", "count": 3, "format": ".xlsx", "desc": "IT-Mapping评审草案 + 五维差异定性台账 + 专用补录模板"},
+            {"group": "03_SQL脚本资产", "count": 2, "format": ".sql", "desc": "监管发文编译检核规则SQL + 补录台账RDM幂等融合SQL"},
+            {"group": "04_过程资产与快照", "count": 2, "format": ".json", "desc": "跨项目复用资产包 + 全项目结构化快照"},
+            {"group": "05_知识库与培训手册", "count": 2, "format": ".md", "desc": "项目交付总览白皮书 + 过程资产复用手册"},
+        ]
+        return {
+            "bundle_name": "RegPilot_Ultimate_19in1_Delivery_Pack.zip",
+            "total_files": sum(i["count"] for i in items),
+            "download_url": "/api/core-prod/ultimate-delivery-pack.zip",
+            "groups": items,
+        }

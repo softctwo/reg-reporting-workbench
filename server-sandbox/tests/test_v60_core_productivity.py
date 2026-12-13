@@ -195,7 +195,7 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     assert ult.status_code == 200 and ult.content[:4] == b"PK\x03\x04"
     with zipfile.ZipFile(io.BytesIO(ult.content), "r") as zf:
         names = zf.namelist()
-        assert len(names) >= 16
+        assert len(names) >= 19
 
     # v69.0 Platform Health & Productivity Summary (125+ OpenAPI!)
     hs = client.get("/api/core-prod/health-summary").json()
@@ -236,6 +236,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     qa_doc = client.get("/api/core-prod/audit-qa-handbook.docx")
     assert qa_doc.status_code == 200 and qa_doc.content[:4] == b"PK\x03\x04"
 
-    # OpenAPI endpoint count now >= 134!
+    # v78.0 19-in-1 Delivery Inventory & 135+ OpenAPI!
+    inv = client.get("/api/core-prod/delivery-inventory").json()
+    assert inv["total_files"] == 19 and len(inv["groups"]) == 5
+
+    # OpenAPI endpoint count now >= 135!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 134
+    assert len(openapi["paths"]) >= 135
