@@ -37,7 +37,8 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: '项目总览与编排',
     items: [
-      { id: 'overview', label: '实施总览驾驶舱', icon: LayoutDashboard },
+      { id: 'overview', label: '项目总览驾驶舱', icon: LayoutDashboard },
+      { id: 'delivery_batch', label: '交付批次核对台', agentBadge: 'V2', icon: PackageCheck },
       { id: 'workflow_dag', label: '端到端 DAG 编排流水线', agentBadge: 'DAG', icon: GitBranch },
       { id: 'enterprise_mappings', label: '企业级 Mapping 资产库', agentBadge: 'RDM', icon: Layers },
       { id: 'wbs_planner', label: 'AI 排期与 WBS 甘特图', agentBadge: 'WBS', icon: CalendarRange },
@@ -104,12 +105,12 @@ export function SidebarNav({ active, onSelect }: Props) {
                     onClick={() => onSelect(item.id)}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition cursor-pointer ${
                       isActive
-                        ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100'
+                        ? 'bg-blue-50 text-blue-600 font-semibold border border-blue-100'
                         : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.agentBadge && (

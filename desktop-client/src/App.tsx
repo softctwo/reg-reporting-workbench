@@ -7,6 +7,7 @@ import { CopilotPanel } from './components/CopilotPanel';
 import { SpecBrowserModal } from './components/SpecBrowserModal';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { OverviewView } from './views/OverviewView';
+import { DeliveryBatchView } from './views/DeliveryBatchView';
 import { WorkflowDagView } from './views/WorkflowDagView';
 import { EnterpriseMappingView } from './views/EnterpriseMappingView';
 import { SqlConsoleView } from './views/SqlConsoleView';
@@ -27,7 +28,7 @@ import { WeeklyReportView } from './views/WeeklyReportView';
 import { DeployOpsView } from './views/DeployOpsView';
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ModuleId>('overview');
+  const [activeModule, setActiveModule] = useState<ModuleId>('delivery_batch');
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [agents, setAgents] = useState<AgentSpec[]>([]);
   const [domainYamls, setDomainYamls] = useState<Record<string, string>>({});
@@ -162,6 +163,13 @@ export default function App() {
         <main className="flex-1 overflow-y-auto bg-slate-50/70">
           {activeModule === 'overview' && (
             <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
+          )}
+          {activeModule === 'delivery_batch' && (
+            <DeliveryBatchView
+              refreshKey={refreshKey}
+              onRefreshAll={refreshGlobal}
+              onOpenAttribution={handleOpenAttribution}
+            />
           )}
           {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
           {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}

@@ -128,6 +128,22 @@ class Nl2SqlBody(BaseModel):
     mask_pii: bool = True
 
 
+class CreateBatchBody(BaseModel):
+    name: str
+    regime: str = "1104"
+    report_period: str = "2026-12-31"
+    owner: str = "张楠"
+    reviewer: str = "李媛"
+
+
+class BatchItemStatusBody(BaseModel):
+    status: str
+
+
+class BatchAcceptanceBody(BaseModel):
+    checked: bool
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -166,6 +182,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     interview_gen = ctx["interview_gen"]
     delivery_kit = ctx["delivery_kit"]
     wbs_planner = ctx["wbs_planner"]
+    batch_manager = ctx["batch_manager"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -844,5 +861,61 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             media_type="application/json",
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Signed_Audit_Chain.json"'},
         )
+
+    # --- v9.0: First-Class Delivery Batch Workbench ---
+
+    @r.get("/batches")
+    def list_batches() -> Dict[str, Any]:
+        return {"batches": batch_manager.list_batches()}
+
+    @r.get("/batches/{batch_id}")
+    def get_batch(batch_id: str) -> Dict[str, Any]:
+        try:
+            return batch_manager.get_batch(batch_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/batches")
+    def create_batch(body: CreateBatchBody) -> Dict[str, Any]:
+        batch = batch_manager.create_batch(body.name, body.regime, body.report_period, body.owner, body.reviewer)
+        audit.record("desktop-user", "CREATE_DELIVERY_BATCH", batch["name"], "SUCCESS", {"batch_id": batch["batch_id"]})
+        return batch
+
+    @r.post("/batches/{batch_id}/items/{item_id}/status")
+    def update_batch_item_status(batch_id: str, item_id: str, body: BatchItemStatusBody) -> Dict[str, Any]:
+        try:
+            res = batch_manager.update_item_status(batch_id, item_id, body.status)
+            audit.record("desktop-user", "BATCH_ITEM_STATUS", f"{batch_id}/{item_id}", body.status, {})
+            return res
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/batches/{batch_id}/retest")
+    def trigger_batch_retest(batch_id: str) -> Dict[str, Any]:
+        try:
+            res = batch_manager.trigger_retest(batch_id)
+            audit.record("desktop-user", "BATCH_RETEST", batch_id, "SUCCESS", {"version": res["version"]})
+            return res
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/batches/{batch_id}/acceptance/{check_id}")
+    def toggle_batch_acceptance(batch_id: str, check_id: str, body: BatchAcceptanceBody) -> Dict[str, Any]:
+        try:
+            return batch_manager.toggle_acceptance(batch_id, check_id, body.checked)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/batches/{batch_id}/export.xlsx")
+    def export_batch_xlsx(batch_id: str) -> Response:
+        try:
+            payload = batch_manager.export_batch_xlsx(batch_id)
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": f'attachment; filename="RegPilot_{batch_id}_Diffs.xlsx"'},
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     return r

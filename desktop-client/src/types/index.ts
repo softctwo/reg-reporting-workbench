@@ -1,5 +1,6 @@
 export type ModuleId =
   | 'overview'
+  | 'delivery_batch'
   | 'workflow_dag'
   | 'enterprise_mappings'
   | 'wbs_planner'

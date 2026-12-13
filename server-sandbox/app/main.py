@@ -15,6 +15,7 @@ from app.core.project_tickets import ProjectTicketManager
 from app.core.spec_loader import SpecRegistry
 from app.core.state_store import StateStore
 from app.sandbox.db_connector import ExternalDbConnector
+from app.sandbox.delivery_batches import DeliveryBatchManager
 from app.sandbox.delivery_kit import DeliveryKitEngine
 from app.sandbox.etl_synth import EtlSynthEngine
 from app.sandbox.interview_kit import InterviewKitGenerator
@@ -62,6 +63,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     nl2sql = Nl2SqlEngine(sql_console, llm)
     interview_gen = InterviewKitGenerator(warehouse, mapping_catalog)
     wbs_planner = WbsPlannerEngine(mapping_catalog)
+    batch_manager = DeliveryBatchManager(state_store, recon)
     delivery_kit = DeliveryKitEngine(
         warehouse=warehouse,
         recon=recon,
@@ -116,6 +118,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "interview_gen": interview_gen,
                 "delivery_kit": delivery_kit,
                 "wbs_planner": wbs_planner,
+                "batch_manager": batch_manager,
             }
         )
     )
