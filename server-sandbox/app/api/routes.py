@@ -277,6 +277,16 @@ class ApproveLedgerBody(BaseModel):
     approver: str = "李媛(行方风控)"
 
 
+class TranscriptParseBody(BaseModel):
+    transcript_text: str
+    target_table: str = "rpt_east5_xdjj"
+
+
+class BranchDispatchBody(BaseModel):
+    branches: Optional[List[str]] = None
+    deadline: str = "2026-12-31 18:00"
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1714,5 +1724,29 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.get("/core-prod/docs/consistency-gate")
     def cp_docs_consistency_gate() -> Dict[str, Any]:
         return core_prod.run_delivery_consistency_gate()
+
+    # --- v81.0: Speaker-Aware Transcript Parser & Multi-Branch Ledger Portal ---
+
+    @r.post("/core-prod/interview/parse-transcript")
+    def cp_parse_transcript(body: TranscriptParseBody) -> Dict[str, Any]:
+        res = core_prod.parse_speaker_transcript(body.transcript_text, target_table=body.target_table)
+        audit.record("02_metadata_analyst", "PARSE_SPEAKER_TRANSCRIPT", body.target_table, "SUCCESS", {"speakers": res["speaker_count"], "fields": res["extracted_count"]})
+        return res
+
+    @r.post("/core-prod/ledgers/{ledger_id}/dispatch-branches")
+    def cp_dispatch_branches(ledger_id: str, body: BranchDispatchBody) -> Dict[str, Any]:
+        try:
+            res = core_prod.dispatch_branch_ledger_tasks(ledger_id, branches=body.branches, deadline=body.deadline)
+            audit.record("desktop-user", "DISPATCH_BRANCH_LEDGER", ledger_id, "SUCCESS", {"branches": res["total_branches"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/ledgers/{ledger_id}/branch-status")
+    def cp_branch_status(ledger_id: str) -> Dict[str, Any]:
+        try:
+            return core_prod.get_branch_ledger_status(ledger_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     return r

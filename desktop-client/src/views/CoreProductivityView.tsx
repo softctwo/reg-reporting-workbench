@@ -48,6 +48,7 @@ export function CoreProductivityView({
   const [versionDiffRes, setVersionDiffRes] = useState<any>(null);
   const [govStrategy, setGovStrategy] = useState<any>(null);
   const [consistencyGate, setConsistencyGate] = useState<any>(null);
+  const [branchStatusMap, setBranchStatusMap] = useState<Record<string, any>>({});
   const [generatedEtl, setGeneratedEtl] = useState<any>(null);
   const [etlDialect, setEtlDialect] = useState('GaussDB/PG');
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
@@ -198,6 +199,23 @@ export function CoreProductivityView({
         : `✗ 台账 ${ledgerId} 质检驳回：${(res.errors || []).join('；')}`
     );
     await loadDiffAndLedgers();
+  };
+
+  const handleParseTranscript = async () => {
+    setSchemaVerifyRes(null);
+    const res = await apiPost('/api/core-prod/interview/parse-transcript', {
+      transcript_text: interviewNotes,
+      target_table: 'rpt_east5_xdjj',
+    });
+    setExtractRes(res);
+  };
+
+  const handleDispatchBranches = async (ledgerId: string) => {
+    const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/dispatch-branches`, {
+      branches: ['总行营业部', '上海分行', '苏州分行', '南京分行'],
+      deadline: '2026-12-31 18:00',
+    });
+    setBranchStatusMap((prev) => ({ ...prev, [ledgerId]: res }));
   };
 
   const handleGenerateEtlFromInterview = async () => {
@@ -372,7 +390,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v80.0 · 141+ API 旗舰里程碑
+              SDD v81.0 · 144+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -540,6 +558,12 @@ export function CoreProductivityView({
                     }}
                   />
                 </label>
+                <button
+                  onClick={handleParseTranscript}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+                >
+                  按说话人转写稿解析 (v81)
+                </button>
                 <button
                   onClick={handleExtractMapping}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
@@ -964,6 +988,12 @@ export function CoreProductivityView({
                     </div>
                     <div className="flex items-center gap-2">
                       <button
+                        onClick={() => handleDispatchBranches(lg.ledger_id)}
+                        className="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-medium cursor-pointer"
+                      >
+                        下发分行填报任务 (v81)
+                      </button>
+                      <button
                         onClick={() => handleValidateApproveLedger(lg.ledger_id)}
                         className="px-2.5 py-1 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-medium cursor-pointer"
                       >
@@ -1017,6 +1047,22 @@ export function CoreProductivityView({
                       <pre className="text-[11px] font-mono bg-slate-900 text-sky-300 p-2.5 rounded-lg overflow-x-auto">
                         {mergeSqlMap[lg.ledger_id]}
                       </pre>
+                    </div>
+                  )}
+                  {branchStatusMap[lg.ledger_id] && (
+                    <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200 space-y-1.5">
+                      <div className="font-semibold text-sky-900 flex justify-between">
+                        <span>分行外发填报进度（已完成 {branchStatusMap[lg.ledger_id].submitted_branches}/{branchStatusMap[lg.ledger_id].total_branches} · {branchStatusMap[lg.ledger_id].completion_pct}%）</span>
+                        <span className="font-mono">已汇总 ¥{Number(branchStatusMap[lg.ledger_id].total_submitted_amt).toLocaleString()}</span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                        {(branchStatusMap[lg.ledger_id].tasks || []).map((t: any) => (
+                          <div key={t.branch} className="bg-white px-2.5 py-1.5 rounded border border-sky-100 flex justify-between text-[11px]">
+                            <span><b>{t.branch}</b> · <span className="font-mono text-slate-400">{t.token}</span></span>
+                            <span className={t.status === 'SUBMITTED' ? 'text-emerald-700 font-semibold' : 'text-amber-600'}>{t.status}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">

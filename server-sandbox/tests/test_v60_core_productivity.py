@@ -262,6 +262,28 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     cgate = client.get("/api/core-prod/docs/consistency-gate").json()
     assert cgate["gate_status"] == "GREEN_PASS" and cgate["checked_count"] == 4
 
-    # OpenAPI endpoint count now >= 141!
+    # v81.0 Speaker-Aware Transcript Parser & Multi-Branch Ledger Portal (144+ OpenAPI!)
+    tr = client.post(
+        "/api/core-prod/interview/parse-transcript",
+        json={
+            "transcript_text": (
+                "[00:05:12] 科技部-王工：贷款余额从 ods_core_loan 的 principal_bal 映射到 dkye\n"
+                "[00:09:40] 绿色金融部-陈经理：绿色金融标识目前在手工 Excel 台账里维护"
+            ),
+            "target_table": "rpt_east5_xdjj",
+        },
+    ).json()
+    assert tr["speaker_count"] == 2 and tr["extracted_count"] == 2
+    assert tr["mappings"][0]["confirmed_by_speaker"] == "科技部-王工"
+
+    br = client.post(
+        "/api/core-prod/ledgers/LDG-001/dispatch-branches",
+        json={"branches": ["总行营业部", "上海分行", "苏州分行"], "deadline": "2026-12-31 18:00"},
+    ).json()
+    assert br["total_branches"] == 3 and br["submitted_branches"] == 2
+    br_st = client.get("/api/core-prod/ledgers/LDG-001/branch-status").json()
+    assert br_st["total_submitted_amt"] > 0
+
+    # OpenAPI endpoint count now >= 144!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 141
+    assert len(openapi["paths"]) >= 144
