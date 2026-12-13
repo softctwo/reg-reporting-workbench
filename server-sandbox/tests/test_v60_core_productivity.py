@@ -205,6 +205,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     man = client.get("/api/core-prod/release-manifest").json()
     assert man["version"] == "SDD v70.0" and len(man["five_core_pillars"]) == 5
 
-    # OpenAPI endpoint count now >= 126!
+    # v71.0 Cross-regime IT-Mapping conflict detection (127+ OpenAPI!)
+    crc = client.post("/api/core-prod/interview/cross-regime-check", json={"mappings": ext["mappings"]}).json()
+    assert crc["conflict_count"] >= 2
+
+    # OpenAPI endpoint count now >= 127!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 126
+    assert len(openapi["paths"]) >= 127

@@ -196,7 +196,9 @@ export default function App() {
         <SidebarNav active={activeModule} onSelect={setActiveModule} />
 
         <main className="flex-1 overflow-y-auto bg-slate-50/70">
-          {activeModule === 'core_productivity' && <CoreProductivityView refreshKey={refreshKey} />}
+          {activeModule === 'core_productivity' && (
+            <CoreProductivityView refreshKey={refreshKey} onRunAgent={handleRunAgent} />
+          )}
           {activeModule === 'overview' && (
             <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
           )}

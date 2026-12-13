@@ -26,7 +26,13 @@ const CAUSE_STYLE: Record<string, string> = {
   TIMING_OR_CUTOFF_DIFF: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
+export function CoreProductivityView({
+  refreshKey,
+  onRunAgent,
+}: {
+  refreshKey: number;
+  onRunAgent?: (agentId: string, payload?: Record<string, unknown>) => void;
+}) {
   const [tab, setTab] = useState<PillarTab>('interview');
 
   // Pillar 1: Interview -> IT-Mapping
@@ -38,6 +44,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   );
   const [extractRes, setExtractRes] = useState<any>(null);
   const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
+  const [crossRegimeRes, setCrossRegimeRes] = useState<any>(null);
   const [generatedEtl, setGeneratedEtl] = useState<any>(null);
   const [etlDialect, setEtlDialect] = useState('GaussDB/PG');
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
@@ -147,6 +154,14 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       mappings: extractRes.mappings,
     });
     setSchemaVerifyRes(res);
+  };
+
+  const handleCheckCrossRegime = async () => {
+    if (!extractRes?.mappings) return;
+    const res = await apiPost('/api/core-prod/interview/cross-regime-check', {
+      mappings: extractRes.mappings,
+    });
+    setCrossRegimeRes(res);
   };
 
   const handleGenerateEtlFromInterview = async () => {
@@ -298,7 +313,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v70.0 · 126+ API 旗舰里程碑版
+              SDD v71.0 · 127+ API 智能体联动版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -496,6 +511,12 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                     >
                       物理数仓 Schema 实证探活
                     </button>
+                    <button
+                      onClick={handleCheckCrossRegime}
+                      className="px-3 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium cursor-pointer"
+                    >
+                      跨制度口径冲突检测 (v71)
+                    </button>
                     <a
                       href="/api/core-prod/interview/export-mapping.xlsx"
                       className="flex items-center gap-1 px-3 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-medium"
@@ -518,6 +539,18 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 {schemaVerifyRes && (
                   <div className="mb-3 p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900">
                     物理 Schema 实证完成：共核验 {schemaVerifyRes.total_checked} 项，数仓实证存在 {schemaVerifyRes.verified_in_db} 项（实证准确度 {schemaVerifyRes.empirical_accuracy_pct}%）。
+                  </div>
+                )}
+                {crossRegimeRes && crossRegimeRes.conflicts?.length > 0 && (
+                  <div className="mb-3 p-3 rounded-lg bg-amber-50/70 border border-amber-200 space-y-1.5 text-xs">
+                    <div className="font-semibold text-amber-900">
+                      跨制度 Mapping 口径冲突预警（检出 {crossRegimeRes.conflict_count} 项潜在表间不平风险）：
+                    </div>
+                    {crossRegimeRes.conflicts.map((cf: any, i: number) => (
+                      <div key={i} className="bg-white/80 p-2 rounded border border-amber-200 text-slate-700">
+                        <b>[{cf.target_field} · {cf.regimes}]</b> {cf.conflict} → <span className="text-blue-700">{cf.fix}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
                 <table className="w-full text-xs">
@@ -679,6 +712,14 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 数据测试差异五维智能定性（区分：历史报错 / 加工逻辑错 / 人为考核调表 / 线下手工台账缺失 / 时点差异）
               </h2>
               <div className="flex items-center gap-2">
+                {onRunAgent && (
+                  <button
+                    onClick={() => onRunAgent('07_root_cause_attributor', { issue_key: 'LN20260009' })}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+                  >
+                    唤起 Agent 07 实时归因穿透
+                  </button>
+                )}
                 <button
                   onClick={handleDispatchDiffRemediation}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"

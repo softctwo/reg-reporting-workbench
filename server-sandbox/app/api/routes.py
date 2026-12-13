@@ -1611,4 +1611,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_release_manifest() -> Dict[str, Any]:
         return core_prod.get_release_manifest()
 
+    @r.post("/core-prod/interview/cross-regime-check")
+    def cp_cross_regime_mapping_check(body: VerifyInterviewSchemaBody) -> Dict[str, Any]:
+        return core_prod.check_cross_regime_mapping_conflicts(body.mappings)
+
     return r

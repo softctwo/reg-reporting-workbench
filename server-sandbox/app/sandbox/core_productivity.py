@@ -1408,3 +1408,45 @@ class CoreProductivityEngine:
             ],
             "agents_count": 13,
         }
+
+    def check_cross_regime_mapping_conflicts(self, mappings: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """v71.0: 在 IT-Mapping 评审阶段提前检测同一源字段在 1104 / EAST 5.0 / 人行金数间的口径冲突。"""
+        conflicts: List[Dict[str, Any]] = []
+        for m in mappings:
+            tf = str(m.get("target_field") or "").lower()
+            rule = str(m.get("transform_rule") or "")
+            if tf in ("qxje", "total_int_due") and "表外" not in rule:
+                conflicts.append(
+                    {
+                        "target_field": tf,
+                        "regimes": "EAST 5.0 vs 1104 G01",
+                        "severity": "HIGH",
+                        "conflict": "EAST 5.0 欠息金额需包含表外应收未收利息，1104 G01 应收利息仅含表内，当前加工逻辑未显式区分表内外口径。",
+                        "fix": "在 RDM 层拆分 in_bal_int 与 off_bal_int，按制度分别取数。",
+                    }
+                )
+            if tf in ("dkye", "principal_bal"):
+                conflicts.append(
+                    {
+                        "target_field": tf,
+                        "regimes": "1104 G01 vs EAST 5.0 vs 人行金数",
+                        "severity": "MEDIUM",
+                        "conflict": "需确认贴现、转贴现与贸易融资垫款在三套制度中的归属口径是否一致，避免表间硬勾稽不平。",
+                        "fix": "统一在 RDM 层打标 is_discount / is_advance 标志位，三套制度共享同一底座。",
+                    }
+                )
+            if tf == "industry_code":
+                conflicts.append(
+                    {
+                        "target_field": tf,
+                        "regimes": "EAST 5.0 vs 二代征信 vs 1104 G04",
+                        "severity": "HIGH",
+                        "conflict": "国民经济行业分类码须统一执行 GB/T 4754-2017 五位明细码，禁止混用旧版 2011 码值。",
+                        "fix": "接入标准代码字典转换映射表并开启空值/非法码拦截。",
+                    }
+                )
+        return {
+            "checked_fields": len(mappings),
+            "conflict_count": len(conflicts),
+            "conflicts": conflicts,
+        }
