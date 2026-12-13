@@ -244,6 +244,19 @@ class AddLedgerRecordBody(BaseModel):
     record: Dict[str, Any]
 
 
+class VerifyInterviewSchemaBody(BaseModel):
+    mappings: List[Dict[str, Any]]
+
+
+class OverrideDiffBody(BaseModel):
+    root_cause_code: str
+    reviewer_note: str = "行方风控部已复核确认"
+
+
+class ImportAssetsBody(BaseModel):
+    assets: List[Dict[str, Any]]
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1380,5 +1393,50 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+
+    # --- v61.0: Deep Closed-Loop Enhancements for 5 Pillars ---
+
+    @r.post("/core-prod/interview/verify-schema")
+    def cp_verify_interview_schema(body: VerifyInterviewSchemaBody) -> Dict[str, Any]:
+        return core_prod.verify_interview_mappings_against_schema(body.mappings)
+
+    @r.post("/core-prod/ledgers/{ledger_id}/materialize")
+    def cp_materialize_ledger(ledger_id: str) -> Dict[str, Any]:
+        try:
+            res = core_prod.materialize_ledger_and_retest(ledger_id)
+            audit.record("desktop-user", "MATERIALIZE_MANUAL_LEDGER", res["materialized_table"], "RESOLVED" if res["diff_resolved"] else "PARTIAL", {"rows": res["rows_loaded"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.post("/core-prod/diff/{diff_id}/override")
+    def cp_override_diff(diff_id: str, body: OverrideDiffBody) -> Dict[str, Any]:
+        res = core_prod.override_diff_triage(diff_id, body.root_cause_code, body.reviewer_note)
+        audit.record("desktop-user", "OVERRIDE_DIFF_TRIAGE", diff_id, body.root_cause_code, {"note": body.reviewer_note})
+        return res
+
+    @r.get("/core-prod/assets/export.json")
+    def cp_export_assets_json() -> Dict[str, Any]:
+        return core_prod.export_assets_bundle_json()
+
+    @r.post("/core-prod/assets/import")
+    def cp_import_assets(body: ImportAssetsBody) -> Dict[str, Any]:
+        res = core_prod.import_assets_bundle(body.assets)
+        audit.record("desktop-user", "IMPORT_PROCESS_ASSETS", "Asset Reuse Hub", "SUCCESS", res)
+        return res
+
+    @r.get("/core-prod/docs/bundle.zip")
+    def cp_export_all_docs_zip() -> Response:
+        payload = core_prod.export_all_docs_zip()
+        audit.record("10_delivery_doc_writer", "EXPORT_ALL_6_DOCS_ZIP", "RegPilot_6in1_Delivery_Docs.zip", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_6in1_Delivery_Docs.zip"'},
+        )
+
+    @r.get("/core-prod/roi")
+    def cp_roi_metrics() -> Dict[str, Any]:
+        return core_prod.get_roi_metrics()
 
     return r

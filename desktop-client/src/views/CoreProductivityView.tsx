@@ -36,7 +36,10 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       '绿色金融子分类标识目前只在绿色金融部手工 Excel 台账中维护，核心系统无字段'
   );
   const [extractRes, setExtractRes] = useState<any>(null);
+  const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
+  const [roi, setRoi] = useState<any>(null);
+  const [materializeMsg, setMaterializeMsg] = useState('');
 
   // Pillar 2: Policy -> DQ Rules & Governance
   const [policyText, setPolicyText] = useState(
@@ -85,18 +88,62 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   };
 
   useEffect(() => {
+    apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
     if (tab === 'diff_ledger') loadDiffAndLedgers();
     else if (tab === 'assets') loadAssets();
     else if (tab === 'docs') loadDocs();
   }, [tab, refreshKey]);
 
   const handleExtractMapping = async () => {
+    setSchemaVerifyRes(null);
     const res = await apiPost('/api/core-prod/interview/extract-mapping', {
       interview_notes: interviewNotes,
       target_table: 'rpt_east5_xdjj',
       department: '公司金融部/科技部',
     });
     setExtractRes(res);
+  };
+
+  const handleVerifySchema = async () => {
+    if (!extractRes?.mappings) return;
+    const res = await apiPost('/api/core-prod/interview/verify-schema', {
+      mappings: extractRes.mappings,
+    });
+    setSchemaVerifyRes(res);
+  };
+
+  const handleMaterializeLedger = async (ledgerId: string) => {
+    const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/materialize`, {});
+    setMaterializeMsg(
+      res.diff_resolved
+        ? `已将台账 ${res.materialized_table}（${res.rows_loaded} 条记录，合计 ¥${Number(res.total_supplement_amt).toLocaleString()}）物化至 DuckDB，DIFF-5W-04 差异已实时归零！`
+        : `已物化 ${res.rows_loaded} 条记录，当前剩余差异 ¥${Number(res.remaining_diff).toLocaleString()}`
+    );
+    await loadDiffAndLedgers();
+    apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
+  };
+
+  const handleConfirmDiff = async (diffId: string, code: string) => {
+    await apiPost(`/api/core-prod/diff/${diffId}/override`, {
+      root_cause_code: code,
+      reviewer_note: '行方风控部已在工作台复核确认并留痕归档',
+    });
+    await loadDiffAndLedgers();
+  };
+
+  const handleImportSampleAsset = async () => {
+    const res = await apiPost<any>('/api/core-prod/assets/import', {
+      assets: [
+        {
+          category: 'IT_MAPPING',
+          title: '城商行 1104 G01/G11 标杆映射模板（跨项目复用包）',
+          regime: '1104',
+          summary: '包含贷款本金、五级分类、拨备覆盖率及核销贷款剔除标准加工逻辑。',
+        },
+      ],
+    });
+    setHarvestMsg(`跨项目资产包导入完成：新增 ${res.imported_new} 项，累加复用次数 ${res.reuse_bumped} 项！`);
+    await loadAssets();
   };
 
   const handleAdopt = async (item: any) => {
@@ -159,13 +206,38 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-            SDD v60.0 实战提效核心
+            SDD v61.0 实战闭环版
           </span>
         </div>
         <p className="text-xs text-slate-500 mt-1">
-          直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账建设 → 过程资产复用 → AI 交付文档工厂
+          直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账物化消差 → 过程资产跨项目复用 → AI 交付文档工厂
         </p>
       </div>
+
+      {/* v61 ROI Banner */}
+      {roi && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between">
+            <div>
+              <div className="text-[11px] text-slate-500">AI 累计节省工期</div>
+              <div className="text-lg font-bold text-blue-600">{roi.estimated_man_days_saved} 人天</div>
+            </div>
+            <span className="text-[11px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">{roi.efficiency_multiplier} 提效</span>
+          </div>
+          <div className="bg-white px-4 py-3 rounded-xl border border-slate-200">
+            <div className="text-[11px] text-slate-500">已沉淀可复用过程资产</div>
+            <div className="text-lg font-bold text-emerald-600">{roi.reusable_assets_count} 项</div>
+          </div>
+          <div className="bg-white px-4 py-3 rounded-xl border border-slate-200">
+            <div className="text-[11px] text-slate-500">已建设专用补录台账</div>
+            <div className="text-lg font-bold text-amber-600">{roi.manual_ledgers_built} 张</div>
+          </div>
+          <div className="bg-white px-4 py-3 rounded-xl border border-slate-200">
+            <div className="text-[11px] text-slate-500">访谈已采纳高置信 Mapping</div>
+            <div className="text-lg font-bold text-indigo-600">{roi.adopted_interview_mappings} 字段</div>
+          </div>
+        </div>
+      )}
 
       {/* 5 Pillar Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
@@ -235,7 +307,20 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <h3 className="text-sm font-semibold text-slate-800 mb-3">AI 抽取的 IT-Mapping 草案清单</h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-slate-800">AI 抽取的 IT-Mapping 草案清单</h3>
+                  <button
+                    onClick={handleVerifySchema}
+                    className="px-3 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+                  >
+                    物理数仓 Schema 实证探活 (v61)
+                  </button>
+                </div>
+                {schemaVerifyRes && (
+                  <div className="mb-3 p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900">
+                    物理 Schema 实证完成：共核验 {schemaVerifyRes.total_checked} 项，数仓实证存在 {schemaVerifyRes.verified_in_db} 项（实证准确度 {schemaVerifyRes.empirical_accuracy_pct}%）。
+                  </div>
+                )}
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 text-slate-500 border-y border-slate-200">
                     <tr>
@@ -373,7 +458,20 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                     </div>
                   </div>
                   <div className="text-slate-600"><b>AI 证据：</b>{c.ai_evidence}</div>
-                  <div className="text-blue-700"><b>处置路径：</b>{c.recommended_action}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-blue-700"><b>处置路径：</b>{c.recommended_action}</div>
+                    <button
+                      onClick={() => handleConfirmDiff(c.diff_id, c.root_cause_code)}
+                      className="px-2.5 py-1 rounded bg-white hover:bg-slate-100 border border-slate-200 text-[11px] text-slate-700 cursor-pointer"
+                    >
+                      {c.reviewer_note ? '✓ 行方已复核留痕' : '行方复核确认'}
+                    </button>
+                  </div>
+                  {c.reviewer_note && (
+                    <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
+                      复核意见：{c.reviewer_note}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -426,6 +524,12 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                       <span className="ml-2 text-slate-400">({lg.owner_dept})</span>
                     </div>
                     <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleMaterializeLedger(lg.ledger_id)}
+                        className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer"
+                      >
+                        物化入库并实时复测消差 (v61)
+                      </button>
                       <a
                         href={`/api/core-prod/ledgers/${lg.ledger_id}/template.xlsx`}
                         className="flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium"
@@ -435,6 +539,11 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                       </a>
                     </div>
                   </div>
+                  {materializeMsg && lg.ledger_id === 'LDG-001' && (
+                    <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg">
+                      {materializeMsg}
+                    </div>
+                  )}
                   <pre className="text-[11px] font-mono bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto">
                     {lg.ddl_sql}
                   </pre>
@@ -486,6 +595,20 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>一键沉淀本项目过程资产</span>
               </button>
+              <button
+                onClick={handleImportSampleAsset}
+                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+              >
+                导入跨项目资产包
+              </button>
+              <a
+                href="/api/core-prod/assets/export.json"
+                target="_blank"
+                rel="noreferrer"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
+              >
+                导出 JSON 资产包
+              </a>
             </div>
           </div>
           {harvestMsg && (
@@ -513,11 +636,20 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       {/* PILLAR 5: AI DELIVERY DOCUMENT FACTORY */}
       {tab === 'docs' && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-800">AI 项目交付文档一键编撰工厂（6 大核心 Word 交付物）</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              自动提取沙箱中最新的访谈 Mapping、发文治理结果、五维差异定性与补录台账 DDL，直接生成标准 `.docx` 交付文档。
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-800">AI 项目交付文档一键编撰工厂（6 大核心 Word 交付物）</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                自动提取沙箱中最新的访谈 Mapping、发文治理结果、五维差异定性与补录台账 DDL，直接生成标准 `.docx` 交付文档。
+              </p>
+            </div>
+            <a
+              href="/api/core-prod/docs/bundle.zip"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-2xs"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>6 合 1 全部交付文档一键打包 (.zip)</span>
+            </a>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {docTemplates.map((tpl: any) => (

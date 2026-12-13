@@ -83,6 +83,40 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
         resp = client.get(f"/api/core-prod/docs/{doc_type}/export.docx")
         assert resp.status_code == 200 and resp.content[:4] == b"PK\x03\x04"
 
-    # OpenAPI endpoint count now >= 98!
+    # v61.0 Deep Closed-Loop Tests
+    ver = client.post("/api/core-prod/interview/verify-schema", json={"mappings": ext["mappings"]}).json()
+    assert ver["total_checked"] == 3
+
+    # Materialize default LDG-001 (already has 3.6M green ledger record) -> resolves DIFF-5W-04 to 0.0!
+    mat = client.post("/api/core-prod/ledgers/LDG-001/materialize").json()
+    assert mat["diff_resolved"] is True and mat["remaining_diff"] == 0.0
+    triage_after = client.get("/api/core-prod/diff/triage").json()
+    d4 = next(c for c in triage_after["cases"] if c["diff_id"] == "DIFF-5W-04")
+    assert d4.get("resolved") is True and d4["diff_amt"] == 0.0
+
+    # Reviewer override on DIFF-5W-03
+    ov = client.post(
+        "/api/core-prod/diff/DIFF-5W-03/override",
+        json={"root_cause_code": "MANUAL_REG_ADJUSTMENT", "reviewer_note": "行方风控部确认系上期人工压降，需留痕报备"},
+    ).json()
+    assert ov["diff_id"] == "DIFF-5W-03"
+
+    # Cross-project asset export & import
+    exp_json = client.get("/api/core-prod/assets/export.json").json()
+    assert exp_json["asset_count"] >= 4
+    imp = client.post(
+        "/api/core-prod/assets/import",
+        json={"assets": [{"category": "IT_MAPPING", "title": "农商行 1104 G01 标杆映射模板", "regime": "1104", "summary": "跨项目导入复用"}]},
+    ).json()
+    assert imp["imported_new"] == 1
+
+    # 6-in-1 Delivery Docs ZIP bundle & ROI metrics
+    z = client.get("/api/core-prod/docs/bundle.zip")
+    assert z.status_code == 200 and z.content[:4] == b"PK\x03\x04"
+
+    roi = client.get("/api/core-prod/roi").json()
+    assert roi["estimated_man_days_saved"] > 0
+
+    # OpenAPI endpoint count now >= 105!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 98
+    assert len(openapi["paths"]) >= 105
