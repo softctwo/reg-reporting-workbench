@@ -1593,4 +1593,14 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Excel_Workpapers.zip"'},
         )
 
+    @r.get("/core-prod/ultimate-delivery-pack.zip")
+    def cp_export_ultimate_pack() -> Response:
+        payload = core_prod.export_ultimate_delivery_pack_zip()
+        audit.record("10_delivery_doc_writer", "EXPORT_ULTIMATE_PACK_ZIP", "RegPilot_Ultimate_16in1_Delivery_Pack.zip", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Ultimate_16in1_Delivery_Pack.zip"'},
+        )
+
     return r

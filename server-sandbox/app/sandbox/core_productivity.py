@@ -1326,3 +1326,47 @@ class CoreProductivityEngine:
             if ledgers:
                 zf.writestr(f"03_{ledgers[0]['table_name']}_补录模板.xlsx", self.export_manual_ledger_xlsx(ledgers[0]["ledger_id"]))
         return buf.getvalue()
+
+    def export_ultimate_delivery_pack_zip(self) -> bytes:
+        """v68.0: 终极 15 件套项目结项交付大礼包 (9 Word + 3 Excel + 2 SQL + 2 JSON)。"""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            # 1. 9 Word documents
+            for tpl in self.list_doc_templates():
+                doc_res = self.generate_delivery_docx(tpl["doc_type"])
+                zf.writestr(f"01_Word交付文档/{doc_res['filename']}", doc_res["bytes"])
+            zf.writestr("01_Word交付文档/RegPilot_Mapping_Clarification_List.docx", self.export_clarification_list_docx())
+            zf.writestr("01_Word交付文档/RegPilot_Regulator_Explanation_Letter.docx", self.export_regulator_explanation_letter_docx())
+            zf.writestr("01_Word交付文档/RegPilot_GoLive_Dossier.docx", self.export_go_live_dossier_docx())
+
+            # 2. 3 Excel workpapers
+            zf.writestr("02_Excel数据底稿/01_IT_Mapping_评审草案.xlsx", self.export_interview_mapping_xlsx())
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "五维差异定性台账"
+            ws.append(["差异编号", "报表/表名", "指标/主键", "差异额", "五维根因定性", "AI证据", "处置建议"])
+            for c in self.triage_test_diffs()["cases"]:
+                ws.append([c["diff_id"], c["report"], c["metric_or_key"], c["diff_amt"], c["root_cause_label"], c["ai_evidence"], c["recommended_action"]])
+            diff_buf = io.BytesIO()
+            wb.save(diff_buf)
+            zf.writestr("02_Excel数据底稿/02_数据测试差异五维定性台账.xlsx", diff_buf.getvalue())
+            ledgers = self.list_manual_ledgers()["ledgers"]
+            if ledgers:
+                zf.writestr(f"02_Excel数据底稿/03_{ledgers[0]['table_name']}_补录模板.xlsx", self.export_manual_ledger_xlsx(ledgers[0]["ledger_id"]))
+
+            # 3. 2 SQL scripts
+            zf.writestr("03_SQL脚本资产/01_监管发文编译检核规则.sql", self.export_compiled_dq_rules_sql().encode("utf-8"))
+            if ledgers:
+                msql = self.generate_ledger_rdm_merge_sql(ledgers[0]["ledger_id"])["merge_sql"]
+                zf.writestr("03_SQL脚本资产/02_补录台账RDM幂等融合.sql", msql.encode("utf-8"))
+
+            # 4. 2 JSON process assets & snapshot
+            zf.writestr(
+                "04_过程资产与快照/01_跨项目复用资产包.json",
+                json.dumps(self.export_assets_bundle_json(), ensure_ascii=False, indent=2).encode("utf-8"),
+            )
+            zf.writestr(
+                "04_过程资产与快照/02_全项目结构化快照.json",
+                json.dumps(self.export_full_snapshot_json(), ensure_ascii=False, indent=2).encode("utf-8"),
+            )
+        return buf.getvalue()

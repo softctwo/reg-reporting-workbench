@@ -189,6 +189,14 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     xl_zip = client.get("/api/core-prod/excel-pack.zip")
     assert xl_zip.status_code == 200 and xl_zip.content[:4] == b"PK\x03\x04"
 
-    # OpenAPI endpoint count now >= 123!
+    # v68.0 Ultimate 16-in-1 Delivery Pack ZIP (9 Word + 3 Excel + 2 SQL + 2 JSON)
+    import io, zipfile
+    ult = client.get("/api/core-prod/ultimate-delivery-pack.zip")
+    assert ult.status_code == 200 and ult.content[:4] == b"PK\x03\x04"
+    with zipfile.ZipFile(io.BytesIO(ult.content), "r") as zf:
+        names = zf.namelist()
+        assert len(names) >= 16
+
+    # OpenAPI endpoint count now >= 124!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 123
+    assert len(openapi["paths"]) >= 124

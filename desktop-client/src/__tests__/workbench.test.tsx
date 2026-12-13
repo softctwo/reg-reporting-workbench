@@ -5,9 +5,10 @@ import { SidebarNav } from '../components/SidebarNav';
 import { SpecBrowserModal } from '../components/SpecBrowserModal';
 import { LineageSvgGraph } from '../components/LineageSvgGraph';
 import { CommandPalette } from '../components/CommandPalette';
+import { CoreProductivityView } from '../views/CoreProductivityView';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v67.0 badge and RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v68.0 badge and RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     render(
@@ -29,7 +30,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v67.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v68.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -108,5 +109,21 @@ describe('RegPilot Desktop Workbench Components', () => {
     fireEvent.change(input, { target: { value: '重置沙箱' } });
     fireEvent.click(screen.getByText(/一键重置沙箱演示数据/));
     expect(onResetSandbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders v68 CoreProductivityView with 5 pillar tabs and Auto-Pilot trigger', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      })
+    );
+    render(<CoreProductivityView refreshKey={0} />);
+    expect(screen.getByText(/AI 实施五大核心生产力中心/)).toBeTruthy();
+    expect(screen.getByText(/一键自治跑通五大引擎/)).toBeTruthy();
+    expect(screen.getByText(/访谈→IT-Mapping 抽取/)).toBeTruthy();
+    expect(screen.getByText(/差异五维定性 & 补录台账/)).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

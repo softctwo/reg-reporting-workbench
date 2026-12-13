@@ -102,6 +102,16 @@ export function CommandPalette({
         },
       },
       {
+        id: 'ops-download-ultimate',
+        label: '下载终极 16 件套结项交付大礼包 (.zip)',
+        category: '快捷运维',
+        hint: '9 Word + 3 Excel + 2 SQL + 2 JSON',
+        action: () => {
+          window.open('/api/core-prod/ultimate-delivery-pack.zip', '_blank');
+          onClose();
+        },
+      },
+      {
         id: 'ops-download-golive',
         label: '下载《投产上线总评与移交档案.docx》',
         category: '快捷运维',
@@ -188,7 +198,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
           <span>快捷键：Cmd+K / Ctrl+K 打开 · ESC 关闭</span>
-          <span>RegPilot SDD v67.0</span>
+          <span>RegPilot SDD v68.0</span>
         </div>
       </div>
     </div>
