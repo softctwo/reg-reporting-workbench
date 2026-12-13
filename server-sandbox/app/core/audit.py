@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -73,3 +74,34 @@ class AuditLedger:
                 }
             )
         return result
+
+    def export_signed_chain(self, limit: int = 200) -> Dict[str, Any]:
+        """Builds a tamper-evident SHA-256 hash chain over audit logs and renders Markdown report."""
+        logs = list(reversed(self.list_logs(limit=limit)))
+        prev_hash = "0" * 64
+        chained: List[Dict[str, Any]] = []
+        for entry in logs:
+            payload = f"{prev_hash}|{entry['id']}|{entry['timestamp']}|{entry['actor']}|{entry['action']}|{entry['target']}|{entry['status']}"
+            digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+            chained.append({**entry, "prev_hash": prev_hash[:12], "entry_hash": digest[:16]})
+            prev_hash = digest
+
+        md_lines = [
+            "# RegPilot 金融监管报送实施工作台 — 操作合规审计证据报告",
+            f"- **审计记录总数**：{len(chained)} 条",
+            f"- **账本终态哈希指纹 (SHA-256)**：`{prev_hash}`",
+            "",
+            "| # | 时间 (UTC) | 执行主体 | 操作类型 | 目标对象 | 状态 | 哈希指纹 |",
+            "| :-: | :--- | :--- | :--- | :--- | :-: | :--- |",
+        ]
+        for c in reversed(chained):
+            md_lines.append(
+                f"| {c['id']} | {c['timestamp']} | {c['actor']} | {c['action']} | {c['target'][:40]} | {c['status']} | `{c['entry_hash']}` |"
+            )
+
+        return {
+            "total_entries": len(chained),
+            "chain_head_sha256": prev_hash,
+            "entries": list(reversed(chained)),
+            "markdown_content": "\n".join(md_lines),
+        }

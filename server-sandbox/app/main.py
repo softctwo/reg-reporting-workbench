@@ -26,6 +26,7 @@ from app.sandbox.rule_studio import DynamicRuleStudio
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
 from app.sandbox.warehouse import SandboxWarehouse
+from app.sandbox.wbs_planner import WbsPlannerEngine
 
 
 def create_app(db_path: Optional[Path] = None) -> FastAPI:
@@ -60,6 +61,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     dag_engine = PolicyToDeployDagEngine(orchestrator)
     nl2sql = Nl2SqlEngine(sql_console, llm)
     interview_gen = InterviewKitGenerator(warehouse, mapping_catalog)
+    wbs_planner = WbsPlannerEngine(mapping_catalog)
     delivery_kit = DeliveryKitEngine(
         warehouse=warehouse,
         recon=recon,
@@ -113,6 +115,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "nl2sql": nl2sql,
                 "interview_gen": interview_gen,
                 "delivery_kit": delivery_kit,
+                "wbs_planner": wbs_planner,
             }
         )
     )

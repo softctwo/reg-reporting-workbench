@@ -1,9 +1,11 @@
-import { ShieldCheck, FileCode2, Cpu, Server, Activity, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ShieldCheck, FileCode2, Cpu, Server, PanelRightClose, PanelRightOpen, UserCheck, FileDown } from 'lucide-react';
 import type { HealthStatus } from '../types';
 
 interface Props {
   health: HealthStatus | null;
   pendingHitlCount: number;
+  activeRole?: string;
+  onChangeRole?: (role: string) => void;
   copilotOpen: boolean;
   onToggleCopilot: () => void;
   onOpenSpecs: () => void;
@@ -13,6 +15,8 @@ interface Props {
 export function TopBar({
   health,
   pendingHitlCount,
+  activeRole = 'PMO',
+  onChangeRole,
   copilotOpen,
   onToggleCopilot,
   onOpenSpecs,
@@ -28,7 +32,7 @@ export function TopBar({
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm tracking-wide">RegPilot 监管报送实施工作台</span>
             <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              桌面办公智能体 · SDD v7.0
+              桌面办公智能体 · SDD v8.0
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
@@ -50,10 +54,29 @@ export function TopBar({
           </span>
         </div>
 
-        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-800/60 text-emerald-300">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>数据不出沙箱 · HITL 强门禁</span>
+        <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700">
+          <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+          <select
+            value={activeRole}
+            onChange={(e) => onChangeRole?.(e.target.value)}
+            aria-label="RBAC角色切换"
+            className="bg-transparent text-slate-100 text-xs focus:outline-none cursor-pointer"
+          >
+            <option value="PMO" className="bg-slate-900">PMO 项目经理</option>
+            <option value="BANK_APPROVER" className="bg-slate-900">行方科技部审批人</option>
+            <option value="ETL_DEV" className="bg-slate-900">ETL 研发顾问</option>
+            <option value="QA_TESTER" className="bg-slate-900">QA 测试工程师</option>
+          </select>
         </div>
+
+        <a
+          href="/api/audit/export?format=docx"
+          className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/60 text-emerald-300 transition"
+          title="导出 SHA-256 哈希链合规审计证据报告 (.docx)"
+        >
+          <FileDown className="w-3.5 h-3.5" />
+          <span>审计报告</span>
+        </a>
 
         <button
           onClick={onOpenSpecs}

@@ -6,8 +6,9 @@ import { SpecBrowserModal } from '../components/SpecBrowserModal';
 import { LineageSvgGraph } from '../components/LineageSvgGraph';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health and SDD v7.0 badge', () => {
+  it('renders TopBar with sandbox health, SDD v8.0 badge and RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
+    const onChangeRole = vi.fn();
     render(
       <TopBar
         health={{
@@ -19,16 +20,20 @@ describe('RegPilot Desktop Workbench Components', () => {
           llm: { mode: 'builtin_domain', base_url: '', model: 'builtin', has_api_key: false },
         }}
         pendingHitlCount={2}
+        activeRole="PMO"
+        onChangeRole={onChangeRole}
         copilotOpen={true}
         onToggleCopilot={vi.fn()}
         onOpenSpecs={onOpenSpecs}
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v7.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v8.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText('RBAC角色切换'), { target: { value: 'BANK_APPROVER' } });
+    expect(onChangeRole).toHaveBeenCalledWith('BANK_APPROVER');
   });
 
   it('navigates across all core lifecycle modules in SidebarNav', () => {

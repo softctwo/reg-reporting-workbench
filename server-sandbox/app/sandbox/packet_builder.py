@@ -149,3 +149,105 @@ class RegulatoryPacketBuilder:
             zf.writestr("PREFLIGHT_REPORT.json", json.dumps(preflight, ensure_ascii=False, indent=2).encode("utf-8"))
 
         return zbuf.getvalue()
+
+    def inspect_uploaded_packet(self, filename: str, content: bytes) -> Dict[str, Any]:
+        """Reverse-parses uploaded EAST 5.0 |$| TXT or 1104 G01 XML, validates format, and reconciles against sandbox RPT."""
+        lower = filename.lower()
+        text = content.decode("utf-8-sig", errors="replace")
+
+        if lower.endswith(".xml"):
+            try:
+                root = ET.fromstring(text)
+            except ET.ParseError as exc:
+                raise ValueError(f"XML 报文解析失败: {exc}") from exc
+
+            uploaded_items: Dict[str, float] = {}
+            for elem in root.findall(".//Item"):
+                code = elem.attrib.get("code", "").strip()
+                amt_raw = elem.attrib.get("amount", "0").strip()
+                if code:
+                    uploaded_items[code] = float(amt_raw)
+
+            sandbox_rows = {
+                r["item_code"]: float(r["amount"] or 0.0)
+                for r in self.wh.query_dicts("SELECT item_code, amount FROM rpt_1104_g01")
+            }
+            all_keys = sorted(set(uploaded_items.keys()) | set(sandbox_rows.keys()))
+            diffs = []
+            matched = 0
+            for k in all_keys:
+                uv = uploaded_items.get(k)
+                sv = sandbox_rows.get(k)
+                if uv is not None and sv is not None and abs(uv - sv) < 0.01:
+                    matched += 1
+                else:
+                    diffs.append({"key": k, "uploaded_val": uv, "sandbox_val": sv, "delta": round((uv or 0) - (sv or 0), 2)})
+            return {
+                "filename": filename,
+                "packet_type": "1104_XML",
+                "format_valid": True,
+                "format_errors": [],
+                "uploaded_records": len(uploaded_items),
+                "sandbox_records": len(sandbox_rows),
+                "matched_count": matched,
+                "diff_count": len(diffs),
+                "match_rate_pct": round(matched / max(len(all_keys), 1) * 100.0, 1),
+                "diffs": diffs[:30],
+            }
+
+        # Default: EAST 5.0 |$| delimited TXT
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        format_errors: List[str] = []
+        uploaded_map: Dict[str, Dict[str, Any]] = {}
+        for idx, ln in enumerate(lines, start=1):
+            parts = ln.split("|$|")
+            if len(parts) < 8:
+                format_errors.append(f"第 {idx} 行列数不足（期望 8 列，实际 {len(parts)} 列）")
+                continue
+            pk = parts[0].strip()
+            try:
+                dkye = float(parts[2].strip() or "0")
+                qxje = float(parts[3].strip() or "0")
+            except ValueError:
+                format_errors.append(f"第 {idx} 行 ({pk}) 金额字段非合法数值")
+                continue
+            if not parts[6].strip():
+                format_errors.append(f"第 {idx} 行 ({pk}) 必填行业分类码为空")
+            uploaded_map[pk] = {"dkye": dkye, "qxje": qxje, "industry_code": parts[6].strip()}
+
+        sandbox_map = {
+            r["xdjjh"]: {
+                "dkye": float(r["dkye"] or 0.0),
+                "qxje": float(r["qxje"] or 0.0),
+                "industry_code": str(r["industry_code"] or ""),
+            }
+            for r in self.wh.query_dicts("SELECT xdjjh, dkye, qxje, industry_code FROM rpt_east5_xdjj")
+        }
+        all_pks = sorted(set(uploaded_map.keys()) | set(sandbox_map.keys()))
+        diffs = []
+        matched = 0
+        for pk in all_pks:
+            u = uploaded_map.get(pk)
+            s = sandbox_map.get(pk)
+            if u and s and abs(u["dkye"] - s["dkye"]) < 0.01 and abs(u["qxje"] - s["qxje"]) < 0.01 and u["industry_code"] == s["industry_code"]:
+                matched += 1
+            else:
+                diffs.append({
+                    "key": pk,
+                    "uploaded_val": u,
+                    "sandbox_val": s,
+                    "delta": round(((u or {}).get("qxje", 0.0)) - ((s or {}).get("qxje", 0.0)), 2),
+                })
+
+        return {
+            "filename": filename,
+            "packet_type": "EAST5_TXT",
+            "format_valid": len(format_errors) == 0,
+            "format_errors": format_errors[:20],
+            "uploaded_records": len(uploaded_map),
+            "sandbox_records": len(sandbox_map),
+            "matched_count": matched,
+            "diff_count": len(diffs),
+            "match_rate_pct": round(matched / max(len(all_pks), 1) * 100.0, 1),
+            "diffs": diffs[:30],
+        }

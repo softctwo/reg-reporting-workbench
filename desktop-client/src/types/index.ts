@@ -2,6 +2,7 @@ export type ModuleId =
   | 'overview'
   | 'workflow_dag'
   | 'enterprise_mappings'
+  | 'wbs_planner'
   | 'sql_console'
   | 'ticket_board'
   | 'packet_db'

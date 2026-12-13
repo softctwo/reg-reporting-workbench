@@ -7,6 +7,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
+from app.core.rbac import check_hitl_permission, list_roles
+from app.sandbox.etl_dialects import SUPPORTED_DIALECTS, compile_etl_for_dialect, generate_scheduler_dag
 from app.sandbox.mapping_diff import diff_mapping_csv_bytes
 from app.sandbox.office_io import (
     compare_uploaded_tables,
@@ -40,6 +42,7 @@ class AgentRunBody(BaseModel):
 class HitlDecisionBody(BaseModel):
     approved: bool
     reviewer: str = "资深实施顾问(桌面端)"
+    reviewer_role: str = "PMO"
     comment: str = ""
 
 
@@ -162,6 +165,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     nl2sql = ctx["nl2sql"]
     interview_gen = ctx["interview_gen"]
     delivery_kit = ctx["delivery_kit"]
+    wbs_planner = ctx["wbs_planner"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -315,8 +319,13 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.post("/hitl/{req_id}/decision")
     def decide_hitl(req_id: str, body: HitlDecisionBody) -> Dict[str, Any]:
         try:
-            req = hitl.decide(req_id, body.approved, body.reviewer, body.comment)
+            existing = hitl.get_request(req_id)
+            if body.approved:
+                check_hitl_permission(body.reviewer_role, existing["action_type"])
+            req = hitl.decide(req_id, body.approved, f"{body.reviewer} [{body.reviewer_role}]", body.comment)
             return {"request": req}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except ValueError as exc:
@@ -553,10 +562,21 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             raise HTTPException(status_code=404, detail=str(exc))
 
     @r.post("/mapping-catalog/tables/{table_name}/generate-etl")
-    def mapping_catalog_generate_etl(table_name: str) -> Dict[str, Any]:
+    def mapping_catalog_generate_etl(
+        table_name: str,
+        dialect: str = "hive_spark",
+        scheduler: str = "airflow",
+    ) -> Dict[str, Any]:
         try:
             res = mapping_catalog.generate_production_etl(table_name)
-            audit.record("03_etl_synth_engineer", "CATALOG_GEN_ETL", table_name, "SUCCESS", {"coverage": res["coverage_pct"]})
+            compiled = compile_etl_for_dialect(res["sql_code"], res["target_table"], dialect=dialect)
+            dag = generate_scheduler_dag(res["target_table"], dialect=dialect, engine=scheduler)
+            res["dialect"] = compiled["dialect"]
+            res["dialect_label"] = compiled["dialect_label"]
+            res["sql_code"] = compiled["sql_code"]
+            res["scheduler"] = dag
+            res["supported_dialects"] = SUPPORTED_DIALECTS
+            audit.record("03_etl_synth_engineer", "CATALOG_GEN_ETL", table_name, "SUCCESS", {"coverage": res["coverage_pct"], "dialect": dialect})
             return res
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
@@ -778,6 +798,51 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             content=payload,
             media_type="application/zip",
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Full_Project_Delivery_Kit.zip"'},
+        )
+
+    # --- v8.0: Packet Reverse Inspection, WBS Planner, RBAC Roles & Signed Audit Export ---
+
+    @r.post("/packets/inspect-upload")
+    async def inspect_uploaded_packet(file: UploadFile = File(...)) -> Dict[str, Any]:
+        raw = await file.read()
+        try:
+            res = packet_builder.inspect_uploaded_packet(file.filename or "packet.txt", raw)
+            audit.record("06_detail_reconciler", "PACKET_REVERSE_INSPECT", file.filename or "packet", "SUCCESS", {"type": res["packet_type"], "diff_count": res["diff_count"]})
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/project/wbs")
+    def get_project_wbs(team_size: int = 4) -> Dict[str, Any]:
+        return wbs_planner.build_plan(team_size=team_size)
+
+    @r.get("/project/wbs/export.xlsx")
+    def export_project_wbs_xlsx(team_size: int = 4) -> Response:
+        payload = wbs_planner.export_wbs_to_xlsx(team_size=team_size)
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_WBS_Schedule.xlsx"'},
+        )
+
+    @r.get("/rbac/roles")
+    def get_rbac_roles() -> Dict[str, Any]:
+        return {"roles": list_roles()}
+
+    @r.get("/audit/export")
+    def export_signed_audit(format: str = "docx") -> Response:
+        signed = audit.export_signed_chain(limit=200)
+        if format.lower() == "docx":
+            payload = render_markdown_to_docx("操作合规审计证据报告", signed["markdown_content"])
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": 'attachment; filename="RegPilot_Audit_Evidence_Report.docx"'},
+            )
+        return Response(
+            content=json.dumps(signed, ensure_ascii=False, indent=2).encode("utf-8"),
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Signed_Audit_Chain.json"'},
         )
 
     return r

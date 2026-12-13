@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PackageCheck, Database, Download, CheckCircle2, XCircle, Play } from 'lucide-react';
+import { PackageCheck, Database, Download, CheckCircle2, XCircle, Play, Upload } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
 
 interface Props {
@@ -14,6 +14,25 @@ export function PacketAndDbView({ refreshKey }: Props) {
   const [dsn, setDsn] = useState('');
   const [verifyResult, setVerifyResult] = useState<any>(null);
   const [dbErr, setDbErr] = useState('');
+  const [packetFile, setPacketFile] = useState<File | null>(null);
+  const [inspectResult, setInspectResult] = useState<any>(null);
+  const [inspectErr, setInspectErr] = useState('');
+
+  const handleInspectPacket = async () => {
+    if (!packetFile) {
+      setInspectErr('请选择外部 EAST 5.0 (.txt) 或 1104 (.xml) 报文文件。');
+      return;
+    }
+    setInspectErr('');
+    const fd = new FormData();
+    fd.append('file', packetFile);
+    const res = await fetch('/api/packets/inspect-upload', { method: 'POST', body: fd });
+    if (!res.ok) {
+      setInspectErr(await res.text());
+      return;
+    }
+    setInspectResult(await res.json());
+  };
 
   useEffect(() => {
     apiGet('/api/packets/preflight').then(setPreflight).catch(console.error);
@@ -166,6 +185,48 @@ export function PacketAndDbView({ refreshKey }: Props) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
+              <Upload className="w-4 h-4 text-indigo-600" />
+              三、外部监管报文逆向体检 & 新旧报文文件端到端对账
+            </div>
+            <div className="text-slate-500 mt-0.5">
+              上传行方旧系统导出的 EAST 5.0 `|$|` TXT 或 1104 G01 XML，自动体检格式并与新集市 RPT 逐行验收比对
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="file"
+              accept=".txt,.xml"
+              onChange={(e) => setPacketFile(e.target.files?.[0] || null)}
+              className="border border-slate-200 rounded-lg px-2.5 py-1 bg-slate-50"
+            />
+            <button
+              onClick={handleInspectPacket}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+            >
+              逆向解析与对账
+            </button>
+          </div>
+        </div>
+        {inspectErr && <div className="text-rose-600">{inspectErr}</div>}
+        {inspectResult && (
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex flex-wrap gap-4 font-semibold text-slate-800">
+              <span>报文类型：{inspectResult.packet_type}</span>
+              <span>格式体检：{inspectResult.format_valid ? '通过' : `异常 (${inspectResult.format_errors.length}处)`}</span>
+              <span>上传记录：{inspectResult.uploaded_records}</span>
+              <span>一致：{inspectResult.matched_count} ｜ 差异：{inspectResult.diff_count}（一致率 {inspectResult.match_rate_pct}%）</span>
+            </div>
+            {inspectResult.format_errors?.length > 0 && (
+              <div className="text-rose-700 font-mono text-[11px]">{inspectResult.format_errors.join('；')}</div>
+            )}
           </div>
         )}
       </div>

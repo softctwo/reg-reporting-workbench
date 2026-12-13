@@ -12,6 +12,7 @@ import { EnterpriseMappingView } from './views/EnterpriseMappingView';
 import { SqlConsoleView } from './views/SqlConsoleView';
 import { TicketBoardView } from './views/TicketBoardView';
 import { PacketAndDbView } from './views/PacketAndDbView';
+import { WbsPlannerView } from './views/WbsPlannerView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -38,6 +39,7 @@ export default function App() {
   const [llmModalOpen, setLlmModalOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
+  const [activeRole, setActiveRole] = useState('PMO');
 
   const refreshGlobal = useCallback(async () => {
     try {
@@ -111,19 +113,27 @@ export default function App() {
   };
 
   const handleHitlDecision = async (req: HitlRequest, approved: boolean) => {
-    await apiPost(`/api/hitl/${req.id}/decision`, {
-      approved,
-      reviewer: '资深实施顾问(桌面端)',
-      comment: approved ? '桌面办公智能体确认放行' : '顾问驳回执行',
-    });
-    appendEvent({
-      type: 'result',
-      title: `HITL 签批完成 [${req.id}]`,
-      content: approved
-        ? `已批准【${req.title}】并签发一次性沙箱执行令牌，请点击主工作区绿色“立即执行”按钮完成操作。`
-        : `已驳回【${req.title}】，操作已记录至不可篡改审计账本。`,
-    });
-    await refreshGlobal();
+    try {
+      await apiPost(`/api/hitl/${req.id}/decision`, {
+        approved,
+        reviewer: '桌面办公端用户',
+        reviewer_role: activeRole,
+        comment: approved ? `角色 ${activeRole} 确认放行` : `角色 ${activeRole} 驳回执行`,
+      });
+      appendEvent({
+        type: 'result',
+        title: `HITL 签批完成 [${req.id}]`,
+        content: approved
+          ? `已由【${activeRole}】批准【${req.title}】并签发一次性沙箱执行令牌，请点击主工作区绿色“立即执行”按钮完成操作。`
+          : `已驳回【${req.title}】，操作已记录至不可篡改审计账本。`,
+      });
+      await refreshGlobal();
+    } catch (e: any) {
+      appendEvent({
+        type: 'hitl_required',
+        content: `RBAC 权限拒绝：${e.message}`,
+      });
+    }
   };
 
   const handleOpenAttribution = (issueKey: string) => {
@@ -138,6 +148,8 @@ export default function App() {
       <TopBar
         health={health}
         pendingHitlCount={pendingHitlCount}
+        activeRole={activeRole}
+        onChangeRole={setActiveRole}
         copilotOpen={copilotOpen}
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
         onOpenSpecs={() => setSpecModalOpen(true)}
@@ -153,6 +165,7 @@ export default function App() {
           )}
           {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
           {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}
+          {activeModule === 'wbs_planner' && <WbsPlannerView refreshKey={refreshKey} />}
           {activeModule === 'ticket_board' && <TicketBoardView refreshKey={refreshKey} onRefreshAll={refreshGlobal} />}
           {activeModule === 'packet_db' && <PacketAndDbView refreshKey={refreshKey} />}
           {activeModule === 'sql_console' && <SqlConsoleView />}

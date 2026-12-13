@@ -30,6 +30,8 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
   const [diffErr, setDiffErr] = useState('');
   const [selectedTable, setSelectedTable] = useState<string>('');
   const [detail, setDetail] = useState<any>(null);
+  const [dialect, setDialect] = useState<'hive_spark' | 'gaussdb_pg' | 'oracle_dm8' | 'duckdb'>('hive_spark');
+  const [scheduler, setScheduler] = useState<'airflow' | 'dolphinscheduler'>('airflow');
   const [etlResult, setEtlResult] = useState<any>(null);
   const [synthResult, setSynthResult] = useState<any>(null);
   const [recs, setRecs] = useState<any>(null);
@@ -90,9 +92,12 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
     setRecs(r);
   };
 
-  const handleGenEtl = async () => {
+  const handleGenEtl = async (d = dialect, sch = scheduler) => {
     if (!selectedTable) return;
-    const res = await apiPost(`/api/mapping-catalog/tables/${encodeURIComponent(selectedTable)}/generate-etl`, {});
+    const res = await apiPost(
+      `/api/mapping-catalog/tables/${encodeURIComponent(selectedTable)}/generate-etl?dialect=${d}&scheduler=${sch}`,
+      {}
+    );
     setEtlResult(res);
   };
 
@@ -493,13 +498,31 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
                               覆盖率 {detail.coverage_pct}% ({detail.mapped_count}/{detail.field_count}) · 涉及制度：{detail.regimes.join(' / ') || '通用'}
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <select
+                              value={dialect}
+                              onChange={(e) => setDialect(e.target.value as any)}
+                              className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-slate-50"
+                            >
+                              <option value="hive_spark">Hive/SparkSQL</option>
+                              <option value="gaussdb_pg">GaussDB/PG</option>
+                              <option value="oracle_dm8">Oracle/达梦DM8</option>
+                              <option value="duckdb">DuckDB</option>
+                            </select>
+                            <select
+                              value={scheduler}
+                              onChange={(e) => setScheduler(e.target.value as any)}
+                              className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-slate-50"
+                            >
+                              <option value="airflow">Airflow DAG</option>
+                              <option value="dolphinscheduler">DolphinScheduler</option>
+                            </select>
                             <button
-                              onClick={handleGenEtl}
+                              onClick={() => handleGenEtl()}
                               className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                             >
                               <DatabaseZap className="w-3.5 h-3.5" />
-                              生成生产级 ETL SQL
+                              生成多方言 ETL
                             </button>
                             <button
                               onClick={handleSynthValidate}
@@ -542,14 +565,28 @@ export function EnterpriseMappingView({ onRefreshAll }: Props) {
                       </div>
 
                       {etlResult && (
-                        <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2">
-                          <div className="flex items-center justify-between text-xs text-sky-400">
-                            <span className="font-semibold">AI 自动生成生产级 ETL SQL ({etlResult.target_table})</span>
-                            <span>待补齐 TODO: {etlResult.todo_count} 项</span>
+                        <div className="space-y-3">
+                          <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2">
+                            <div className="flex items-center justify-between text-xs text-sky-400">
+                              <span className="font-semibold">
+                                生产级 ETL SQL ({etlResult.dialect_label || etlResult.dialect} · {etlResult.target_table})
+                              </span>
+                              <span>待补齐 TODO: {etlResult.todo_count} 项</span>
+                            </div>
+                            <pre className="text-[11px] font-mono text-emerald-300 overflow-auto max-h-56 bg-slate-900 p-3 rounded-lg">
+                              {etlResult.sql_code}
+                            </pre>
                           </div>
-                          <pre className="text-[11px] font-mono text-emerald-300 overflow-auto max-h-64 bg-slate-900 p-3 rounded-lg">
-                            {etlResult.sql_code}
-                          </pre>
+                          {etlResult.scheduler && (
+                            <div className="bg-slate-950 rounded-xl border border-slate-800 p-4 text-slate-100 space-y-2">
+                              <div className="text-xs text-amber-400 font-semibold">
+                                配套调度编排脚本：{etlResult.scheduler.filename} ({etlResult.scheduler.engine})
+                              </div>
+                              <pre className="text-[11px] font-mono text-sky-200 overflow-auto max-h-48 bg-slate-900 p-3 rounded-lg">
+                                {etlResult.scheduler.content}
+                              </pre>
+                            </div>
+                          )}
                         </div>
                       )}
 
