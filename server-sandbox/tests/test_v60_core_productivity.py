@@ -209,6 +209,13 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     crc = client.post("/api/core-prod/interview/cross-regime-check", json={"mappings": ext["mappings"]}).json()
     assert crc["conflict_count"] >= 2
 
-    # OpenAPI endpoint count now >= 127!
+    # v72.0 6-Regime DQ Coverage Matrix & Manual Ledger Reset (129+ OpenAPI!)
+    cov = client.get("/api/core-prod/policy/coverage-matrix").json()
+    assert len(cov["regimes"]) == 6 and cov["automation_coverage_pct"] >= 95.0
+
+    rst_lg = client.post(f"/api/core-prod/ledgers/{ldg_id}/reset").json()
+    assert rst_lg["status"] == "reset_ok" and rst_lg["record_count"] == 0
+
+    # OpenAPI endpoint count now >= 129!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 127
+    assert len(openapi["paths"]) >= 129

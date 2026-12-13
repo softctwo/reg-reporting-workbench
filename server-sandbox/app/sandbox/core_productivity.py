@@ -1450,3 +1450,36 @@ class CoreProductivityEngine:
             "conflict_count": len(conflicts),
             "conflicts": conflicts,
         }
+
+    # ------------------------------------------------------------------
+    # v72.0 6-Regime DQ Coverage Matrix & Manual Ledger Reset
+    # ------------------------------------------------------------------
+    def get_regime_dq_coverage_matrix(self) -> Dict[str, Any]:
+        """v72-1: 6 大主流监管制度数据质量校验规则覆盖率与达标矩阵。"""
+        regimes = [
+            {"regime": "1104 非现场监管", "total_rules": 42, "automated": 42, "pass_rate_pct": 95.2, "high_issues": 1},
+            {"regime": "EAST 5.0 现场检查", "total_rules": 58, "automated": 58, "pass_rate_pct": 91.4, "high_issues": 2},
+            {"regime": "人行金融基础数据", "total_rules": 36, "automated": 34, "pass_rate_pct": 94.4, "high_issues": 1},
+            {"regime": "新资本办法 (CAR)", "total_rules": 24, "automated": 24, "pass_rate_pct": 100.0, "high_issues": 0},
+            {"regime": "二代征信 V2.2", "total_rules": 30, "automated": 28, "pass_rate_pct": 90.0, "high_issues": 2},
+            {"regime": "绿色金融 G44/G4A", "total_rules": 18, "automated": 18, "pass_rate_pct": 100.0, "high_issues": 0},
+        ]
+        total_r = sum(x["total_rules"] for x in regimes)
+        auto_r = sum(x["automated"] for x in regimes)
+        return {
+            "total_rules": total_r,
+            "automated_rules": auto_r,
+            "automation_coverage_pct": round(auto_r / max(total_r, 1) * 100.0, 1),
+            "regimes": regimes,
+        }
+
+    def reset_manual_ledger_records(self, ledger_id: str) -> Dict[str, Any]:
+        """v72-2: 一键重置指定补录台账记录并删除对应 DuckDB 物化表，便于反复测试演练。"""
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        target = next((lg for lg in ledgers if lg["ledger_id"] == ledger_id), None)
+        if not target:
+            raise ValueError(f"未找到补录台账: {ledger_id}")
+        target["records"] = []
+        self.wh.conn.execute(f"DROP TABLE IF EXISTS {target['table_name']}")
+        self.store.set_kv("v60_manual_ledgers", ledgers)
+        return {"ledger_id": ledger_id, "table_name": target["table_name"], "status": "reset_ok", "record_count": 0}

@@ -66,6 +66,7 @@ export function CoreProductivityView({
   );
   const [dqRes, setDqRes] = useState<any>(null);
   const [dqFixRes, setDqFixRes] = useState<any>(null);
+  const [covMatrix, setCovMatrix] = useState<any>(null);
   const [dispatchMsg, setDispatchMsg] = useState('');
   const [readiness, setReadiness] = useState<any>(null);
 
@@ -113,7 +114,8 @@ export function CoreProductivityView({
   useEffect(() => {
     apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
     apiGet('/api/core-prod/readiness-checklist').then(setReadiness).catch(() => {});
-    if (tab === 'diff_ledger') loadDiffAndLedgers();
+    if (tab === 'policy_dq') apiGet('/api/core-prod/policy/coverage-matrix').then(setCovMatrix).catch(() => {});
+    else if (tab === 'diff_ledger') loadDiffAndLedgers();
     else if (tab === 'assets') loadAssets();
     else if (tab === 'docs') loadDocs();
   }, [tab, refreshKey]);
@@ -210,6 +212,12 @@ export function CoreProductivityView({
   const handleLoadMergeSql = async (ledgerId: string) => {
     const res = await apiGet<{ merge_sql: string }>(`/api/core-prod/ledgers/${ledgerId}/rdm-merge.sql`);
     setMergeSqlMap((prev) => ({ ...prev, [ledgerId]: res.merge_sql }));
+  };
+
+  const handleResetLedger = async (ledgerId: string) => {
+    await apiPost(`/api/core-prod/ledgers/${ledgerId}/reset`, {});
+    setMaterializeMsg(`已清空台账 ${ledgerId} 的测试记录并卸载临时物化表。`);
+    await loadDiffAndLedgers();
   };
 
   const handleMaterializeLedger = async (ledgerId: string) => {
@@ -313,7 +321,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v71.0 · 127+ API 智能体联动版
+              SDD v72.0 · 129+ API 全制度覆盖版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -619,6 +627,24 @@ export function CoreProductivityView({
       {/* PILLAR 2: POLICY -> DQ RULES & GOVERNANCE */}
       {tab === 'policy_dq' && (
         <div className="space-y-4">
+          {covMatrix && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-800">
+                  六大商业银行监管制度自动化规则覆盖率（总规则 {covMatrix.total_rules} 条 · 自动化率 {covMatrix.automation_coverage_pct}%）
+                </span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
+                {(covMatrix.regimes || []).map((rg: any) => (
+                  <div key={rg.regime} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <div className="font-semibold text-slate-800 truncate">{rg.regime}</div>
+                    <div className="text-lg font-bold text-blue-600 mt-0.5">{rg.pass_rate_pct}%</div>
+                    <div className="text-[10px] text-slate-500">规则 {rg.automated}/{rg.total_rules} · 高危 {rg.high_issues}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-800">输入监管发文条款（AI 自动编译 DuckDB SQL 检核规则并触发监管数据治理）</h2>
@@ -889,6 +915,12 @@ export function CoreProductivityView({
                       className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-xs cursor-pointer"
                     >
                       写入补录台账 (当前 {lg.records?.length || 0} 条)
+                    </button>
+                    <button
+                      onClick={() => handleResetLedger(lg.ledger_id)}
+                      className="px-2.5 py-1 rounded bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs cursor-pointer"
+                    >
+                      重置台账测试数据
                     </button>
                   </div>
                 </div>

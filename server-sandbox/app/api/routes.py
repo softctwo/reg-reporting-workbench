@@ -1615,4 +1615,17 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_cross_regime_mapping_check(body: VerifyInterviewSchemaBody) -> Dict[str, Any]:
         return core_prod.check_cross_regime_mapping_conflicts(body.mappings)
 
+    @r.get("/core-prod/policy/coverage-matrix")
+    def cp_policy_coverage_matrix() -> Dict[str, Any]:
+        return core_prod.get_regime_dq_coverage_matrix()
+
+    @r.post("/core-prod/ledgers/{ledger_id}/reset")
+    def cp_reset_ledger(ledger_id: str) -> Dict[str, Any]:
+        try:
+            res = core_prod.reset_manual_ledger_records(ledger_id)
+            audit.record("desktop-user", "RESET_MANUAL_LEDGER", ledger_id, "RESET_OK", {})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     return r
