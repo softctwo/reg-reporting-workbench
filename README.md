@@ -10,6 +10,18 @@ make smoke    # 环境体检 CLI + 真进程 uvicorn 端到端冒烟验收
 ```
 > 银行现场 PoC 演示指南见：[docs/BANK_POC_PLAYBOOK.md](docs/BANK_POC_PLAYBOOK.md)
 
+## 标准产品发版交付文档（v150.0 LTS）
+全部 8+1 套标准产品发版文档位于 `docs/release-v150/`（运行 `make release-docs` 一键批量生成 9 份 Word `.docx` 与 `.zip` 总包）：
+- [01 发版说明 (Release Notes)](docs/release-v150/01_RELEASE_NOTES_v150_LTS.md)
+- [02 产品白皮书与系统技术架构说明书](docs/release-v150/02_PRODUCT_WHITEPAPER_AND_ARCHITECTURE.md)
+- [03 用户操作手册](docs/release-v150/03_USER_OPERATION_MANUAL.md)
+- [04 私有化部署与运维手册](docs/release-v150/04_DEPLOYMENT_AND_OPS_MANUAL.md)
+- [05 安全合规与等保 2.0 三级自查说明书](docs/release-v150/05_SECURITY_AND_COMPLIANCE_WHITEPAPER.md)
+- [06 OpenAPI 接口集成与二次开发指南 (230 接口)](docs/release-v150/06_API_INTEGRATION_GUIDE.md)
+- [07 发版测试与质量验收报告 (QA Sign-Off)](docs/release-v150/07_TEST_AND_ACCEPTANCE_REPORT.md)
+- [08 标准产品发版交付物总清单 (BOM)](docs/release-v150/08_RELEASE_DELIVERY_MANIFEST.md)
+- [附加：商业银行 5 分钟 PoC 黄金演示剧本](docs/BANK_POC_PLAYBOOK.md)
+
 ## v141.0 ~ v150.0 LTS · RegPilot 4.0 架构提纯与现场零摩擦交付
 - **架构彻底瘦身**：将 `core_productivity.py` 文档与交付工厂拆离为 `CoreProdDeliveryMixin`，主文件缩减近半。
 - **首页视觉减负与 PoC 动线**：首页重塑为 6 大清晰 Tab（底部重型工具收拢至 Tab ⑥「实战直通车 & 报送绿码」），新增可收起的「5 分钟银行 PoC 黄金演示引导条」。

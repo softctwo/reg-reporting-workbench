@@ -1,4 +1,4 @@
-.PHONY: dev test smoke doctor build
+.PHONY: dev test smoke doctor build release-docs
 
 dev:
 	bash scripts/start_local.sh
@@ -16,3 +16,6 @@ doctor:
 
 build:
 	cd desktop-client && npm run build
+
+release-docs:
+	server-sandbox/.venv/bin/python3 scripts/build_release_docs_docx.py
