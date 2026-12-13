@@ -287,6 +287,10 @@ class BranchDispatchBody(BaseModel):
     deadline: str = "2026-12-31 18:00"
 
 
+class AsrCorrectBody(BaseModel):
+    raw_transcript: str
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -339,6 +343,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     delivery_collab = ctx["delivery_collab"]
     smart_patrol = ctx["smart_patrol"]
     core_prod = ctx["core_prod"]
+    asr_opt = ctx["asr_opt"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -1748,5 +1753,25 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             return core_prod.get_branch_ledger_status(ledger_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+
+    # --- v82.0: Banking Domain ASR Enhancement, Metadata Post-Correction & Whisper LoRA Kit ---
+
+    @r.get("/core-prod/asr/hotwords")
+    def cp_asr_hotwords() -> Dict[str, Any]:
+        return asr_opt.generate_metadata_hotwords()
+
+    @r.post("/core-prod/asr/correct")
+    def cp_asr_correct(body: AsrCorrectBody) -> Dict[str, Any]:
+        res = asr_opt.correct_asr_transcript(body.raw_transcript)
+        audit.record("02_metadata_analyst", "ASR_METADATA_CORRECTION", "interview_transcript", "SUCCESS", {"corrections": res["correction_count"]})
+        return res
+
+    @r.get("/core-prod/asr/corpus")
+    def cp_asr_corpus() -> Dict[str, Any]:
+        return asr_opt.list_finetune_corpus()
+
+    @r.get("/core-prod/asr/lora-kit")
+    def cp_asr_lora_kit() -> Dict[str, Any]:
+        return asr_opt.export_whisper_lora_kit()
 
     return r

@@ -284,6 +284,28 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     br_st = client.get("/api/core-prod/ledgers/LDG-001/branch-status").json()
     assert br_st["total_submitted_amt"] > 0
 
-    # OpenAPI endpoint count now >= 144!
+    # v82.0 Banking Domain ASR Enhancement, Metadata Post-Correction & Whisper LoRA Kit (148+ OpenAPI!)
+    hw = client.get("/api/core-prod/asr/hotwords").json()
+    assert hw["total_hotwords"] >= 20 and "ods_core_loan" in hw["funasr_hotwords_txt"]
+
+    ac = client.post(
+        "/api/core-prod/asr/correct",
+        json={
+            "raw_transcript": "[00:03:18] 科技部-王工：意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射，行业分类按基比四七五四"
+        },
+    ).json()
+    assert ac["correction_count"] >= 4
+    assert "EAST 5.0" in ac["corrected_transcript"]
+    assert "ods_core_loan" in ac["corrected_transcript"]
+    assert "principal_bal" in ac["corrected_transcript"]
+    assert "GB/T 4754" in ac["corrected_transcript"]
+
+    corp = client.get("/api/core-prod/asr/corpus").json()
+    assert corp["total_samples"] >= 1
+
+    lora = client.get("/api/core-prod/asr/lora-kit").json()
+    assert "whisper-large-v3-turbo" in lora["finetune_script_py"] and "LoRA" in lora["finetune_script_py"]
+
+    # OpenAPI endpoint count now >= 148!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 144
+    assert len(openapi["paths"]) >= 148

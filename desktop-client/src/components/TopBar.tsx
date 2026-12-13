@@ -38,7 +38,7 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
-          SDD v81.0
+          SDD v82.0
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
           <span>项目：</span>

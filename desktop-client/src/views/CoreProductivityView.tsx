@@ -43,6 +43,8 @@ export function CoreProductivityView({
       '绿色金融子分类标识目前只在绿色金融部手工 Excel 台账中维护，核心系统无字段'
   );
   const [extractRes, setExtractRes] = useState<any>(null);
+  const [asrCorrectRes, setAsrCorrectRes] = useState<any>(null);
+  const [asrKit, setAsrKit] = useState<any>(null);
   const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
   const [crossRegimeRes, setCrossRegimeRes] = useState<any>(null);
   const [versionDiffRes, setVersionDiffRes] = useState<any>(null);
@@ -208,6 +210,24 @@ export function CoreProductivityView({
       target_table: 'rpt_east5_xdjj',
     });
     setExtractRes(res);
+  };
+
+  const handleAsrCorrect = async () => {
+    const res = await apiPost<any>('/api/core-prod/asr/correct', {
+      raw_transcript: interviewNotes,
+    });
+    setAsrCorrectRes(res);
+    if (res.corrected_transcript) {
+      setInterviewNotes(res.corrected_transcript);
+    }
+  };
+
+  const handleLoadAsrKit = async () => {
+    const [hotwords, loraKit] = await Promise.all([
+      apiGet<any>('/api/core-prod/asr/hotwords'),
+      apiGet<any>('/api/core-prod/asr/lora-kit'),
+    ]);
+    setAsrKit({ hotwords, loraKit });
   };
 
   const handleDispatchBranches = async (ledgerId: string) => {
@@ -390,7 +410,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v81.0 · 144+ API 旗舰里程碑
+              SDD v82.0 · 148+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -559,6 +579,18 @@ export function CoreProductivityView({
                   />
                 </label>
                 <button
+                  onClick={handleAsrCorrect}
+                  className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium cursor-pointer"
+                >
+                  ASR 元数据纠偏 (v82)
+                </button>
+                <button
+                  onClick={handleLoadAsrKit}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+                >
+                  热词表 & LoRA 微调套件
+                </button>
+                <button
                   onClick={handleParseTranscript}
                   className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
                 >
@@ -579,6 +611,61 @@ export function CoreProductivityView({
               rows={5}
               className="w-full text-xs p-3 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500"
             />
+            {asrCorrectRes && (
+              <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs space-y-1.5">
+                <div className="flex items-center justify-between font-semibold text-amber-900">
+                  <span>
+                    ✓ 金融元数据 ASR 后纠偏完成：修正 {asrCorrectRes.correction_count} 处音近错听（已自动回填至上方文本框，累计沉淀金标准微调语料 {asrCorrectRes.corpus_total_samples} 条）
+                  </span>
+                  <button onClick={() => setAsrCorrectRes(null)} className="text-amber-700 hover:text-amber-900 cursor-pointer">
+                    收起
+                  </button>
+                </div>
+                {asrCorrectRes.corrections?.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {asrCorrectRes.corrections.map((c: any, idx: number) => (
+                      <span key={idx} className="px-2 py-0.5 rounded bg-white border border-amber-200 text-[11px] text-slate-700">
+                        <span className="line-through text-rose-500">{c.wrong}</span> →{' '}
+                        <span className="font-mono font-semibold text-emerald-700">{c.corrected}</span>{' '}
+                        <span className="text-slate-400">({c.reason})</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-amber-800">
+                    当前文本未命中音近错字（可尝试输入“意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射，按基比四七五四清洗”体验纠偏效果）。
+                  </div>
+                )}
+              </div>
+            )}
+            {asrKit && (
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2.5">
+                <div className="flex items-center justify-between font-semibold text-slate-800">
+                  <span>🎙️ 银行监管领域 ASR 三层优化套件（热词 {asrKit.hotwords.total_hotwords} 个 · 金标准样本 {asrKit.loraKit.sample_count} 条）</span>
+                  <button onClick={() => setAsrKit(null)} className="text-slate-500 hover:text-slate-800 cursor-pointer">
+                    收起
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-700 mb-1">
+                      Layer 1 · Whisper initial_prompt & FunASR hotwords.txt（零GPU即时提准）
+                    </div>
+                    <pre className="text-[10px] font-mono bg-white border border-slate-200 p-2 rounded max-h-36 overflow-auto whitespace-pre-wrap">
+                      {asrKit.hotwords.whisper_initial_prompt + '\n\n--- FunASR hotwords.txt ---\n' + asrKit.hotwords.funasr_hotwords_txt}
+                    </pre>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-700 mb-1">
+                      Layer 3 · {asrKit.loraKit.base_model} LoRA 微调脚本（{asrKit.loraKit.recommended_hardware}）
+                    </div>
+                    <pre className="text-[10px] font-mono bg-slate-900 text-emerald-300 p-2 rounded max-h-36 overflow-auto">
+                      {asrKit.loraKit.finetune_script_py}
+                    </pre>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {extractRes && (
