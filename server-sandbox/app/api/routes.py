@@ -170,6 +170,23 @@ class CutoverToggleBody(BaseModel):
     done: bool
 
 
+class DdlParseBody(BaseModel):
+    ddl_sql: str
+
+
+class ReceiptParseBody(BaseModel):
+    receipt_text: str
+    auto_create_tickets: bool = True
+
+
+class InquiryBody(BaseModel):
+    question: str
+
+
+class ArchiveBody(BaseModel):
+    label: str = "2026Q4 正式报送归档"
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -213,6 +230,10 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     gl_reconciler = ctx["gl_reconciler"]
     calendar_mgr = ctx["calendar_mgr"]
     cutover_mgr = ctx["cutover_mgr"]
+    reg_analytics = ctx["reg_analytics"]
+    data_gov = ctx["data_gov"]
+    ops_suite = ctx["ops_suite"]
+    exec_ops = ctx["exec_ops"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -1001,5 +1022,110 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Production_Cutover_Runbook.docx"'},
         )
+
+    # --- v13.0 ~ v17.0: Regulatory Calculation Engines ---
+
+    @r.get("/analytics/large-exposures")
+    def analytics_large_exposures(tier1_capital: float = 120000000.0) -> Dict[str, Any]:
+        return reg_analytics.calc_large_exposures(tier1_capital=tier1_capital)
+
+    @r.get("/analytics/liquidity-gap")
+    def analytics_liquidity_gap() -> Dict[str, Any]:
+        return reg_analytics.calc_liquidity_gap()
+
+    @r.get("/analytics/provision-coverage")
+    def analytics_provision_coverage() -> Dict[str, Any]:
+        return reg_analytics.calc_provision_coverage()
+
+    @r.get("/analytics/related-party")
+    def analytics_related_party(tier1_capital: float = 120000000.0) -> Dict[str, Any]:
+        return reg_analytics.calc_related_party_exposure(tier1_capital=tier1_capital)
+
+    @r.get("/analytics/multiperiod-anomalies")
+    def analytics_multiperiod() -> Dict[str, Any]:
+        return reg_analytics.detect_multiperiod_anomalies()
+
+    # --- v18.0 ~ v22.0: Advanced Data Governance ---
+
+    @r.post("/governance/parse-ddl")
+    def gov_parse_ddl(body: DdlParseBody) -> Dict[str, Any]:
+        return data_gov.parse_ddl(body.ddl_sql)
+
+    @r.get("/governance/profile/{table_name}")
+    def gov_profile_table(table_name: str) -> Dict[str, Any]:
+        try:
+            return data_gov.profile_table(table_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/governance/formulas")
+    def gov_formulas() -> Dict[str, Any]:
+        return {"formulas": data_gov.list_formulas()}
+
+    @r.get("/governance/pii-scan")
+    def gov_pii_scan() -> Dict[str, Any]:
+        return data_gov.classify_sensitive_fields()
+
+    @r.get("/governance/dq-trend")
+    def gov_dq_trend() -> Dict[str, Any]:
+        qa = recon.run_quality_tests()
+        return data_gov.record_and_list_dq_trend(qa["pass_rate_pct"])
+
+    # --- v23.0 ~ v27.0: Regulatory Operations & Interaction ---
+
+    @r.post("/ops/parse-receipt")
+    def ops_parse_receipt(body: ReceiptParseBody) -> Dict[str, Any]:
+        return ops_suite.parse_regulator_receipt(body.receipt_text, body.auto_create_tickets)
+
+    @r.get("/ops/fx-reconcile")
+    def ops_fx_reconcile() -> Dict[str, Any]:
+        return ops_suite.reconcile_multi_currency()
+
+    @r.get("/ops/archives")
+    def ops_list_archives() -> Dict[str, Any]:
+        return {"archives": ops_suite.list_archives()}
+
+    @r.post("/ops/archives")
+    def ops_create_archive(body: ArchiveBody) -> Dict[str, Any]:
+        entry = ops_suite.archive_current_submission(body.label)
+        audit.record("desktop-user", "ARCHIVE_SUBMISSION", entry["archive_id"], "SUCCESS", {"sha256": entry["sha256"][:16]})
+        return {"archive": entry}
+
+    @r.get("/ops/alert-card")
+    def ops_alert_card(channel: str = "feishu", event_type: str = "high_compliance_risk") -> Dict[str, Any]:
+        return ops_suite.build_alert_card(channel=channel, event_type=event_type)
+
+    @r.post("/ops/inquiry-response")
+    def ops_inquiry_response(body: InquiryBody) -> Dict[str, Any]:
+        return ops_suite.draft_regulator_inquiry_response(body.question)
+
+    @r.post("/ops/inquiry-response/export.docx")
+    def ops_inquiry_export_docx(body: InquiryBody) -> Response:
+        draft = ops_suite.draft_regulator_inquiry_response(body.question)
+        payload = render_markdown_to_docx(draft["title"], draft["markdown_content"])
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Regulator_Inquiry_Response.docx"'},
+        )
+
+    # --- v28.0 ~ v31.0: Executive PMO Steering Deck, Team Velocity & Sandbox Reset ---
+
+    @r.get("/executive/steering-deck")
+    def exec_steering_deck() -> Dict[str, Any]:
+        return exec_ops.build_steering_deck()
+
+    @r.get("/executive/team-velocity")
+    def exec_team_velocity() -> Dict[str, Any]:
+        return exec_ops.compute_team_velocity()
+
+    @r.post("/sandbox/reset")
+    def reset_sandbox() -> Dict[str, Any]:
+        from app.sandbox.warehouse import DEFAULT_MAPPINGS
+        import copy
+        wh.mappings = copy.deepcopy(DEFAULT_MAPPINGS)
+        wh.rebuild_rdm_and_rpt()
+        audit.record("desktop-user", "SANDBOX_RESET", "DuckDB 3-Layer Sandbox", "RESET_OK", {})
+        return {"status": "reset_ok", "message": "内存 DuckDB 沙箱已一键重置为初始 5 类缺陷演示基线！"}
 
     return r

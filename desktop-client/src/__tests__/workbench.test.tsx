@@ -4,9 +4,10 @@ import { TopBar } from '../components/TopBar';
 import { SidebarNav } from '../components/SidebarNav';
 import { SpecBrowserModal } from '../components/SpecBrowserModal';
 import { LineageSvgGraph } from '../components/LineageSvgGraph';
+import { CommandPalette } from '../components/CommandPalette';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v9.0 badge and RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v32.0 badge and RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     render(
@@ -28,7 +29,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v12.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v32.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -84,5 +85,24 @@ describe('RegPilot Desktop Workbench Components', () => {
     );
     fireEvent.click(screen.getByText('rdm_loan_detail'));
     expect(onNavigate).toHaveBeenCalledWith('etl');
+  });
+
+  it('filters and triggers commands in v30 CommandPalette', () => {
+    const onNavigate = vi.fn();
+    const onResetSandbox = vi.fn();
+    render(
+      <CommandPalette
+        open={true}
+        onClose={vi.fn()}
+        agents={[]}
+        onNavigate={onNavigate}
+        onRunAgent={vi.fn()}
+        onResetSandbox={onResetSandbox}
+      />
+    );
+    const input = screen.getByPlaceholderText(/输入模块名/);
+    fireEvent.change(input, { target: { value: '重置沙箱' } });
+    fireEvent.click(screen.getByText(/一键重置沙箱演示数据/));
+    expect(onResetSandbox).toHaveBeenCalledTimes(1);
   });
 });

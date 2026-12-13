@@ -6,6 +6,7 @@ import { SidebarNav } from './components/SidebarNav';
 import { CopilotPanel } from './components/CopilotPanel';
 import { SpecBrowserModal } from './components/SpecBrowserModal';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
+import { CommandPalette } from './components/CommandPalette';
 import { OverviewView } from './views/OverviewView';
 import { DeliveryBatchView } from './views/DeliveryBatchView';
 import { WorkflowDagView } from './views/WorkflowDagView';
@@ -15,6 +16,7 @@ import { TicketBoardView } from './views/TicketBoardView';
 import { PacketAndDbView } from './views/PacketAndDbView';
 import { WbsPlannerView } from './views/WbsPlannerView';
 import { ExpertToolkitView } from './views/ExpertToolkitView';
+import { RegAnalyticsAndOpsView } from './views/RegAnalyticsAndOpsView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -39,6 +41,7 @@ export default function App() {
   const [copilotOpen, setCopilotOpen] = useState(true);
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [llmModalOpen, setLlmModalOpen] = useState(false);
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
   const [activeRole, setActiveRole] = useState('PMO');
@@ -63,6 +66,33 @@ export default function App() {
   useEffect(() => {
     refreshGlobal();
   }, [refreshGlobal]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setCmdPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleResetSandbox = async () => {
+    try {
+      await apiPost('/api/sandbox/reset', {});
+      appendEvent({
+        type: 'result',
+        title: '沙箱演示环境已重置 (v31)',
+        content: 'DuckDB 三层数仓、5 个预设缺陷与审计状态已恢复初始演示快照。',
+      });
+      await refreshGlobal();
+    } catch (e: any) {
+      appendEvent({ type: 'error', content: `沙箱重置失败：${e.message}` });
+    }
+  };
 
   const appendEvent = (evt: Omit<CopilotEvent, 'id' | 'timestamp'>) => {
     setEvents((prev) => [
@@ -156,6 +186,8 @@ export default function App() {
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
         onOpenSpecs={() => setSpecModalOpen(true)}
         onOpenLlmSettings={() => setLlmModalOpen(true)}
+        onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+        onResetSandbox={handleResetSandbox}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -176,6 +208,7 @@ export default function App() {
           {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}
           {activeModule === 'wbs_planner' && <WbsPlannerView refreshKey={refreshKey} />}
           {activeModule === 'expert_toolkit' && <ExpertToolkitView />}
+          {activeModule === 'reg_analytics_ops' && <RegAnalyticsAndOpsView refreshKey={refreshKey} />}
           {activeModule === 'ticket_board' && <TicketBoardView refreshKey={refreshKey} onRefreshAll={refreshGlobal} />}
           {activeModule === 'packet_db' && <PacketAndDbView refreshKey={refreshKey} />}
           {activeModule === 'sql_console' && <SqlConsoleView />}
@@ -259,6 +292,14 @@ export default function App() {
         onClose={() => setLlmModalOpen(false)}
         llm={health?.llm}
         onSaved={refreshGlobal}
+      />
+      <CommandPalette
+        open={cmdPaletteOpen}
+        onClose={() => setCmdPaletteOpen(false)}
+        agents={agents}
+        onNavigate={setActiveModule}
+        onRunAgent={handleRunAgent}
+        onResetSandbox={handleResetSandbox}
       />
     </div>
   );

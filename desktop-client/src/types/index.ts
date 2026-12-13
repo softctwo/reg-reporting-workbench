@@ -5,6 +5,7 @@ export type ModuleId =
   | 'enterprise_mappings'
   | 'wbs_planner'
   | 'expert_toolkit'
+  | 'reg_analytics_ops'
   | 'sql_console'
   | 'ticket_board'
   | 'packet_db'

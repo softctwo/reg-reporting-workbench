@@ -16,16 +16,20 @@ from app.core.spec_loader import SpecRegistry
 from app.core.state_store import StateStore
 from app.sandbox.code_dictionary import CodeDictionaryExplorer
 from app.sandbox.cutover_runbook import CutoverRunbookManager
+from app.sandbox.data_governance import DataGovernanceEngine
 from app.sandbox.db_connector import ExternalDbConnector
 from app.sandbox.delivery_batches import DeliveryBatchManager
 from app.sandbox.delivery_kit import DeliveryKitEngine
 from app.sandbox.etl_synth import EtlSynthEngine
+from app.sandbox.executive_ops import ExecutiveOpsEngine
 from app.sandbox.gl_reconciler import GlTrialBalanceReconciler
 from app.sandbox.interview_kit import InterviewKitGenerator
 from app.sandbox.mapping_catalog import MappingCatalogEngine
 from app.sandbox.nl2sql import Nl2SqlEngine
+from app.sandbox.operations_suite import OperationsSuiteEngine
 from app.sandbox.packet_builder import RegulatoryPacketBuilder
 from app.sandbox.reconcile import ReconciliationEngine
+from app.sandbox.regulatory_analytics import RegulatoryAnalyticsEngine
 from app.sandbox.reporting_calendar import ReportingCalendarManager
 from app.sandbox.rule_studio import DynamicRuleStudio
 from app.sandbox.sql_console import SqlSandboxConsole
@@ -72,6 +76,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     gl_reconciler = GlTrialBalanceReconciler(warehouse)
     calendar_mgr = ReportingCalendarManager(state_store)
     cutover_mgr = CutoverRunbookManager(state_store)
+    reg_analytics = RegulatoryAnalyticsEngine(warehouse)
+    data_gov = DataGovernanceEngine(warehouse, state_store)
+    ops_suite = OperationsSuiteEngine(state_store, project_tickets, recon, packet_builder)
     delivery_kit = DeliveryKitEngine(
         warehouse=warehouse,
         recon=recon,
@@ -82,6 +89,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
         tickets=project_tickets,
         audit=audit,
     )
+    exec_ops = ExecutiveOpsEngine(delivery_kit, project_tickets, mapping_catalog, audit)
 
     audit.record(
         actor="system",
@@ -131,6 +139,10 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "gl_reconciler": gl_reconciler,
                 "calendar_mgr": calendar_mgr,
                 "cutover_mgr": cutover_mgr,
+                "reg_analytics": reg_analytics,
+                "data_gov": data_gov,
+                "ops_suite": ops_suite,
+                "exec_ops": exec_ops,
             }
         )
     )

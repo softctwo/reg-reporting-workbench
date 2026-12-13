@@ -1,4 +1,4 @@
-import { BarChart3, FileCode2, Cpu, PanelRightClose, PanelRightOpen, UserCheck, FileDown } from 'lucide-react';
+import { BarChart3, FileCode2, Cpu, PanelRightClose, PanelRightOpen, UserCheck, FileDown, Search, RotateCcw } from 'lucide-react';
 import type { HealthStatus } from '../types';
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   onToggleCopilot: () => void;
   onOpenSpecs: () => void;
   onOpenLlmSettings: () => void;
+  onOpenCommandPalette?: () => void;
+  onResetSandbox?: () => void;
 }
 
 export function TopBar({
@@ -21,6 +23,8 @@ export function TopBar({
   onToggleCopilot,
   onOpenSpecs,
   onOpenLlmSettings,
+  onOpenCommandPalette,
+  onResetSandbox,
 }: Props) {
   return (
     <header className="h-13 bg-white text-slate-800 border-b border-slate-200 px-4 flex items-center justify-between select-none shrink-0">
@@ -34,7 +38,7 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
-          SDD v12.0
+          SDD v32.0
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
           <span>项目：</span>
@@ -55,6 +59,27 @@ export function TopBar({
               : '连接中...'}
           </span>
         </div>
+
+        <button
+          onClick={onOpenCommandPalette}
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 transition cursor-pointer"
+          title="全局快捷命令面板 (Cmd+K)"
+        >
+          <Search className="w-3.5 h-3.5 text-slate-400" />
+          <span>快捷搜索</span>
+          <kbd className="px-1 py-0.2 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
+            ⌘K
+          </kbd>
+        </button>
+
+        <button
+          onClick={onResetSandbox}
+          className="hidden xl:flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 transition cursor-pointer"
+          title="一键重置沙箱演示数据 (v31)"
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+          <span>重置沙箱</span>
+        </button>
 
         <button
           onClick={onOpenSpecs}
