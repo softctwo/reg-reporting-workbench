@@ -14,6 +14,7 @@ import { SqlConsoleView } from './views/SqlConsoleView';
 import { TicketBoardView } from './views/TicketBoardView';
 import { PacketAndDbView } from './views/PacketAndDbView';
 import { WbsPlannerView } from './views/WbsPlannerView';
+import { ExpertToolkitView } from './views/ExpertToolkitView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -174,6 +175,7 @@ export default function App() {
           {activeModule === 'workflow_dag' && <WorkflowDagView onRefreshAll={refreshGlobal} />}
           {activeModule === 'enterprise_mappings' && <EnterpriseMappingView onRefreshAll={refreshGlobal} />}
           {activeModule === 'wbs_planner' && <WbsPlannerView refreshKey={refreshKey} />}
+          {activeModule === 'expert_toolkit' && <ExpertToolkitView />}
           {activeModule === 'ticket_board' && <TicketBoardView refreshKey={refreshKey} onRefreshAll={refreshGlobal} />}
           {activeModule === 'packet_db' && <PacketAndDbView refreshKey={refreshKey} />}
           {activeModule === 'sql_console' && <SqlConsoleView />}

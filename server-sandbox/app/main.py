@@ -14,15 +14,19 @@ from app.core.llm_engine import DualModeLlmEngine
 from app.core.project_tickets import ProjectTicketManager
 from app.core.spec_loader import SpecRegistry
 from app.core.state_store import StateStore
+from app.sandbox.code_dictionary import CodeDictionaryExplorer
+from app.sandbox.cutover_runbook import CutoverRunbookManager
 from app.sandbox.db_connector import ExternalDbConnector
 from app.sandbox.delivery_batches import DeliveryBatchManager
 from app.sandbox.delivery_kit import DeliveryKitEngine
 from app.sandbox.etl_synth import EtlSynthEngine
+from app.sandbox.gl_reconciler import GlTrialBalanceReconciler
 from app.sandbox.interview_kit import InterviewKitGenerator
 from app.sandbox.mapping_catalog import MappingCatalogEngine
 from app.sandbox.nl2sql import Nl2SqlEngine
 from app.sandbox.packet_builder import RegulatoryPacketBuilder
 from app.sandbox.reconcile import ReconciliationEngine
+from app.sandbox.reporting_calendar import ReportingCalendarManager
 from app.sandbox.rule_studio import DynamicRuleStudio
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
@@ -64,6 +68,10 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     interview_gen = InterviewKitGenerator(warehouse, mapping_catalog)
     wbs_planner = WbsPlannerEngine(mapping_catalog)
     batch_manager = DeliveryBatchManager(state_store, recon)
+    code_dict = CodeDictionaryExplorer(mapping_catalog)
+    gl_reconciler = GlTrialBalanceReconciler(warehouse)
+    calendar_mgr = ReportingCalendarManager(state_store)
+    cutover_mgr = CutoverRunbookManager(state_store)
     delivery_kit = DeliveryKitEngine(
         warehouse=warehouse,
         recon=recon,
@@ -119,6 +127,10 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "delivery_kit": delivery_kit,
                 "wbs_planner": wbs_planner,
                 "batch_manager": batch_manager,
+                "code_dict": code_dict,
+                "gl_reconciler": gl_reconciler,
+                "calendar_mgr": calendar_mgr,
+                "cutover_mgr": cutover_mgr,
             }
         )
     )

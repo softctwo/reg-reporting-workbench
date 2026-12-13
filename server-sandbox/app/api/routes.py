@@ -8,8 +8,11 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from app.core.rbac import check_hitl_permission, list_roles
+from app.sandbox.data_factory import generate_synthetic_dataset
 from app.sandbox.etl_dialects import SUPPORTED_DIALECTS, compile_etl_for_dialect, generate_scheduler_dag
 from app.sandbox.mapping_diff import diff_mapping_csv_bytes
+from app.sandbox.penalty_kb import search_penalties
+from app.sandbox.sql_linter import lint_etl_sql
 from app.sandbox.office_io import (
     compare_uploaded_tables,
     export_detail_diffs_to_xlsx,
@@ -144,6 +147,29 @@ class BatchAcceptanceBody(BaseModel):
     checked: bool
 
 
+class SqlLintBody(BaseModel):
+    sql: str
+
+
+class DataFactoryBody(BaseModel):
+    model: str = "loan_detail"
+    rows: int = 30
+    defect_rate_pct: float = 10.0
+    output_format: str = "csv"
+
+
+class CalendarAddBody(BaseModel):
+    regime: str
+    title: str
+    due_date: str
+    frequency: str = "月报"
+    owner: str = "实施顾问"
+
+
+class CutoverToggleBody(BaseModel):
+    done: bool
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -183,6 +209,10 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     delivery_kit = ctx["delivery_kit"]
     wbs_planner = ctx["wbs_planner"]
     batch_manager = ctx["batch_manager"]
+    code_dict = ctx["code_dict"]
+    gl_reconciler = ctx["gl_reconciler"]
+    calendar_mgr = ctx["calendar_mgr"]
+    cutover_mgr = ctx["cutover_mgr"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -917,5 +947,59 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+
+    # --- v10.0 ~ v12.0: Expert Delivery Suite (Code Dict, GL Reconcile, SLA Calendar, SQL Linter, Data Factory, Penalties, Cutover Runbook) ---
+
+    @r.get("/expert/code-dict")
+    def search_code_dict(q: str = "", limit: int = 30) -> Dict[str, Any]:
+        return code_dict.search(query=q, limit=limit)
+
+    @r.get("/expert/gl-reconcile")
+    def run_gl_reconcile() -> Dict[str, Any]:
+        return gl_reconciler.run_gl_reconcile()
+
+    @r.get("/expert/calendar")
+    def get_reporting_calendar() -> Dict[str, Any]:
+        return calendar_mgr.list_events()
+
+    @r.post("/expert/calendar")
+    def add_calendar_event(body: CalendarAddBody) -> Dict[str, Any]:
+        ev = calendar_mgr.add_event(body.regime, body.title, body.due_date, body.frequency, body.owner)
+        return {"event": ev}
+
+    @r.post("/expert/etl-lint")
+    def run_sql_linter(body: SqlLintBody) -> Dict[str, Any]:
+        return lint_etl_sql(body.sql)
+
+    @r.post("/expert/data-factory")
+    def run_data_factory(body: DataFactoryBody) -> Dict[str, Any]:
+        res = generate_synthetic_dataset(body.model, body.rows, body.defect_rate_pct, body.output_format)
+        audit.record("03_etl_synth_engineer", "DATA_FACTORY_GEN", res["filename"], "SUCCESS", {"rows": res["rows_generated"]})
+        return res
+
+    @r.get("/expert/penalties")
+    def get_penalty_kb(q: str = "", regime: str = "") -> Dict[str, Any]:
+        return search_penalties(query=q, regime=regime)
+
+    @r.get("/expert/cutover")
+    def get_cutover_runbook() -> Dict[str, Any]:
+        return cutover_mgr.get_runbook()
+
+    @r.post("/expert/cutover/{step_id}")
+    def toggle_cutover_step(step_id: str, body: CutoverToggleBody) -> Dict[str, Any]:
+        try:
+            return cutover_mgr.toggle_step(step_id, body.done)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/expert/cutover/export.docx")
+    def export_cutover_docx() -> Response:
+        md = cutover_mgr.render_markdown()
+        payload = render_markdown_to_docx("监管报送系统投产割接方案与应急回退手册", md)
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Production_Cutover_Runbook.docx"'},
+        )
 
     return r

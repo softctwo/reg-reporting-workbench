@@ -28,7 +28,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v9.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v12.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);

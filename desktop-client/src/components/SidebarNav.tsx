@@ -42,6 +42,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'workflow_dag', label: '端到端 DAG 编排流水线', agentBadge: 'DAG', icon: GitBranch },
       { id: 'enterprise_mappings', label: '企业级 Mapping 资产库', agentBadge: 'RDM', icon: Layers },
       { id: 'wbs_planner', label: 'AI 排期与 WBS 甘特图', agentBadge: 'WBS', icon: CalendarRange },
+      { id: 'expert_toolkit', label: '专家实施工具箱 (7合1)', agentBadge: 'PRO', icon: ClipboardCheck },
       { id: 'ticket_board', label: '多项目与缺陷工单看板', agentBadge: 'PMO', icon: Kanban },
       { id: 'sql_console', label: '沙箱 SQL 探查台', agentBadge: 'SQL', icon: Terminal },
     ],

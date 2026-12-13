@@ -4,6 +4,7 @@ export type ModuleId =
   | 'workflow_dag'
   | 'enterprise_mappings'
   | 'wbs_planner'
+  | 'expert_toolkit'
   | 'sql_console'
   | 'ticket_board'
   | 'packet_db'
