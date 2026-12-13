@@ -117,6 +117,25 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     roi = client.get("/api/core-prod/roi").json()
     assert roi["estimated_man_days_saved"] > 0
 
-    # OpenAPI endpoint count now >= 105!
+    # v62.0 Real File Upload Closed-Loop & Formal Regulator Letter
+    up_int = client.post(
+        "/api/core-prod/interview/upload-extract",
+        files={"file": ("interview_notes.txt", "贷款本金余额从 ods_core_loan 的 principal_bal 映射到 dkye\n城投标识在手工台账维护".encode("utf-8"), "text/plain")},
+        data={"target_table": "rpt_east5_xdjj", "department": "授信审批部"},
+    ).json()
+    assert up_int["extracted_count"] == 2 and up_int["source_filename"] == "interview_notes.txt"
+
+    # Round-trip: export LDG-001 xlsx template and re-import it back!
+    tpl_bytes = client.get("/api/core-prod/ledgers/LDG-001/template.xlsx").content
+    imp_xlsx = client.post(
+        "/api/core-prod/ledgers/LDG-001/import-xlsx",
+        files={"file": ("filled_ledger.xlsx", tpl_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    ).json()
+    assert imp_xlsx["imported_rows"] >= 1
+
+    letter = client.get("/api/core-prod/diff/explanation-letter.docx")
+    assert letter.status_code == 200 and letter.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 108!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 105
+    assert len(openapi["paths"]) >= 108

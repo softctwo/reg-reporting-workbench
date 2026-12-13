@@ -7,7 +7,7 @@ import zipfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from docx import Document
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from app.core.state_store import StateStore
 from app.core.project_tickets import ProjectTicketManager
@@ -843,3 +843,74 @@ class CoreProductivityEngine:
             "manual_ledgers_built": ledgers_cnt,
             "adopted_interview_mappings": adopted_cnt,
         }
+
+    # ------------------------------------------------------------------
+    # v62.0 Real File Closed-Loop: Excel Ledger Import & Formal Letter
+    # ------------------------------------------------------------------
+    def import_manual_ledger_xlsx(self, ledger_id: str, xlsx_bytes: bytes) -> Dict[str, Any]:
+        """v62-2: 批量导入业务部门填写的 Excel (.xlsx) 补录模板写入台账。"""
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        target = next((lg for lg in ledgers if lg["ledger_id"] == ledger_id), None)
+        if not target:
+            raise ValueError(f"未找到补录台账: {ledger_id}")
+
+        wb = load_workbook(io.BytesIO(xlsx_bytes), data_only=True)
+        ws = wb.active
+        rows = list(ws.iter_rows(values_only=True))
+        if len(rows) < 2:
+            return {"ledger_id": ledger_id, "imported_rows": 0, "total_records": len(target.get("records", []))}
+
+        field_names = [f["name"] for f in target["fields"]]
+        imported = 0
+        for row in rows[1:]:
+            if not any(cell is not None and str(cell).strip() != "" for cell in row):
+                continue
+            rec: Dict[str, Any] = {}
+            for idx, fname in enumerate(field_names):
+                val = row[idx] if idx < len(row) else ""
+                if fname == "supplement_amt":
+                    try:
+                        val = float(val or 0.0)
+                    except (TypeError, ValueError):
+                        val = 0.0
+                rec[fname] = val if val is not None else ""
+            target.setdefault("records", []).insert(0, rec)
+            imported += 1
+
+        self.store.set_kv("v60_manual_ledgers", ledgers)
+        return {
+            "ledger_id": ledger_id,
+            "imported_rows": imported,
+            "total_records": len(target["records"]),
+        }
+
+    def export_regulator_explanation_letter_docx(self) -> bytes:
+        """v62-3: 一键生成向监管局报送的《历史口径更正与调表留痕正式说明函.docx》。"""
+        triage = self.triage_test_diffs()
+        doc = Document()
+        doc.add_heading("关于 2026 年第四季度监管报表数据差异及历史口径更正的说明函", level=0)
+        doc.add_paragraph("文号：银报函〔2026〕第 108 号")
+        doc.add_paragraph("国家金融监督管理总局 / 中国人民银行分支机构：")
+        doc.add_paragraph(
+            "    我行在 2026 年第四季度 1104 非现场监管报表与 EAST 5.0 报送数据全量比对核验中，"
+            "依托 RegPilot 智能归因引擎完成了逐项穿透核查，现就历史报送口径更正、系统加工修复及专项补录台账情况正式说明如下："
+        )
+        doc.add_heading("一、差异穿透定性与整改处置明细", level=1)
+        for c in triage["cases"]:
+            status_tag = "【已消差归零】" if c.get("resolved") else f"【差异额：{c['diff_amt']:,.2f}元】"
+            doc.add_paragraph(
+                f"1. {c['diff_id']} {c['report']}（{c['metric_or_key']}）{status_tag}\n"
+                f"   • 归因定性：{c['root_cause_label']}\n"
+                f"   • 核查依据：{c['ai_evidence']}\n"
+                f"   • 处置结论：{c['recommended_action']}"
+                + (f"\n   • 行方风控复核：{c['reviewer_note']}" if c.get("reviewer_note") else "")
+            )
+        doc.add_heading("二、合规承诺与内控机制", level=1)
+        doc.add_paragraph(
+            "    我行承诺严禁无底稿凭证的人工调表行为，所有线下手工台账缺口均已通过专用补录系统建表留痕，"
+            "相关加工逻辑与审批轨迹已全量写入 SHA-256 不可篡改审计账本以备监管现场检查。"
+        )
+        doc.add_paragraph(f"\n特此说明。\n\nXX商业银行股份有限公司（公章）\n{datetime.now().strftime('%Y年%m月%d日')}")
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()

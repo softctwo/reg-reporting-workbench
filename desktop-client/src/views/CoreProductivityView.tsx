@@ -12,6 +12,7 @@ import {
   Plus,
   Database,
   Send,
+  Upload,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
 
@@ -102,6 +103,26 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       department: '公司金融部/科技部',
     });
     setExtractRes(res);
+  };
+
+  const handleUploadInterviewFile = async (file: File) => {
+    setSchemaVerifyRes(null);
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('target_table', 'rpt_east5_xdjj');
+    fd.append('department', '业务/科技部门');
+    const resp = await fetch('/api/core-prod/interview/upload-extract', { method: 'POST', body: fd });
+    const data = await resp.json();
+    setExtractRes(data);
+  };
+
+  const handleImportLedgerXlsx = async (ledgerId: string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch(`/api/core-prod/ledgers/${ledgerId}/import-xlsx`, { method: 'POST', body: fd });
+    const data = await resp.json();
+    setMaterializeMsg(`已从 ${file.name} 批量导入 ${data.imported_rows} 条补录记录（台账共 ${data.total_records} 条）！`);
+    await loadDiffAndLedgers();
   };
 
   const handleVerifySchema = async () => {
@@ -206,7 +227,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-            SDD v61.0 实战闭环版
+            SDD v62.0 全文件闭环版
           </span>
         </div>
         <p className="text-xs text-slate-500 mt-1">
@@ -271,15 +292,30 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       {tab === 'interview' && (
         <div className="space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-800">粘贴业务/科技部门需求访谈纪要（AI 自动抽取 IT-Mapping 并评估准确度）</h2>
-              <button
-                onClick={handleExtractMapping}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>AI 抽取 Mapping & 准确度评分</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-800">粘贴或上传业务/科技部门访谈纪要（AI 自动抽取 IT-Mapping 并评估准确度）</h2>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>上传 .docx/.txt 访谈稿</span>
+                  <input
+                    type="file"
+                    accept=".docx,.txt,.md"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadInterviewFile(f);
+                    }}
+                  />
+                </label>
+                <button
+                  onClick={handleExtractMapping}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI 抽取 Mapping & 准确度评分</span>
+                </button>
+              </div>
             </div>
             <textarea
               value={interviewNotes}
@@ -440,9 +476,18 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       {tab === 'diff_ledger' && (
         <div className="space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-800">
-              数据测试差异五维智能定性（区分：历史报错 / 加工逻辑错 / 人为考核调表 / 线下手工台账缺失 / 时点差异）
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-800">
+                数据测试差异五维智能定性（区分：历史报错 / 加工逻辑错 / 人为考核调表 / 线下手工台账缺失 / 时点差异）
+              </h2>
+              <a
+                href="/api/core-prod/diff/explanation-letter.docx"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>导出监管局正式说明函 (.docx)</span>
+              </a>
+            </div>
             <div className="space-y-2.5">
               {(triage?.cases || []).map((c: any) => (
                 <div key={c.diff_id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs">
@@ -537,6 +582,19 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                         <FileDown className="w-3.5 h-3.5" />
                         <span>下载 Excel 补录模板</span>
                       </a>
+                      <label className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-medium cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>导入 Excel 补录</span>
+                        <input
+                          type="file"
+                          accept=".xlsx"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleImportLedgerXlsx(lg.ledger_id, f);
+                          }}
+                        />
+                      </label>
                     </div>
                   </div>
                   {materializeMsg && lg.ledger_id === 'LDG-001' && (

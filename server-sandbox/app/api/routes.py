@@ -1439,4 +1439,39 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_roi_metrics() -> Dict[str, Any]:
         return core_prod.get_roi_metrics()
 
+    # --- v62.0: Real Office File Upload Closed-Loop & Formal Regulator Letter ---
+
+    @r.post("/core-prod/interview/upload-extract")
+    async def cp_upload_interview_extract(
+        file: UploadFile = File(...),
+        target_table: str = Form("rpt_east5_xdjj"),
+        department: str = Form("公司金融部/科技部"),
+    ) -> Dict[str, Any]:
+        raw = await file.read()
+        text = extract_text_from_upload(file.filename or "interview.txt", raw)
+        res = core_prod.extract_mapping_from_interview(text, target_table=target_table, department=department)
+        res["source_filename"] = file.filename
+        audit.record("02_metadata_analyst", "UPLOAD_INTERVIEW_TO_MAPPING", file.filename or "upload", "SUCCESS", {"count": res["extracted_count"]})
+        return res
+
+    @r.post("/core-prod/ledgers/{ledger_id}/import-xlsx")
+    async def cp_import_ledger_xlsx(ledger_id: str, file: UploadFile = File(...)) -> Dict[str, Any]:
+        raw = await file.read()
+        try:
+            res = core_prod.import_manual_ledger_xlsx(ledger_id, raw)
+            audit.record("desktop-user", "IMPORT_LEDGER_XLSX", ledger_id, "SUCCESS", {"imported": res["imported_rows"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/diff/explanation-letter.docx")
+    def cp_export_explanation_letter() -> Response:
+        payload = core_prod.export_regulator_explanation_letter_docx()
+        audit.record("10_delivery_doc_writer", "EXPORT_REGULATOR_LETTER", "RegPilot_Regulator_Explanation_Letter.docx", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Regulator_Explanation_Letter.docx"'},
+        )
+
     return r
