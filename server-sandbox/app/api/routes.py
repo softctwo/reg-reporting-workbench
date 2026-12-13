@@ -1607,4 +1607,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_health_summary() -> Dict[str, Any]:
         return core_prod.get_platform_health_summary()
 
+    @r.get("/core-prod/release-manifest")
+    def cp_release_manifest() -> Dict[str, Any]:
+        return core_prod.get_release_manifest()
+
     return r

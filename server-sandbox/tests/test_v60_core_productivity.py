@@ -201,6 +201,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     hs = client.get("/api/core-prod/health-summary").json()
     assert hs["status"] == "HEALTHY" and hs["readiness_pct"] == 100.0
 
-    # OpenAPI endpoint count now >= 125!
+    # v70.0 Release Manifest & 126+ OpenAPI milestone
+    man = client.get("/api/core-prod/release-manifest").json()
+    assert man["version"] == "SDD v70.0" and len(man["five_core_pillars"]) == 5
+
+    # OpenAPI endpoint count now >= 126!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 125
+    assert len(openapi["paths"]) >= 126

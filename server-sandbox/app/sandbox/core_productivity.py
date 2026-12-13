@@ -1391,3 +1391,20 @@ class CoreProductivityEngine:
             "total_asset_reuse_hits": ast["total_reuse_hits"],
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
+
+    def get_release_manifest(self) -> Dict[str, Any]:
+        """v70.0: 输出 RegPilot SDD v70.0 全景能力矩阵与支持的商业银行监管制度清单。"""
+        return {
+            "product": "RegPilot · 商业银行监管报送项目实施工作台",
+            "version": "SDD v70.0",
+            "architecture": "Server Sandbox (FastAPI + DuckDB + SQLite) + Desktop Client (React + Electron)",
+            "supported_regimes": ["1104 非现场监管", "EAST 5.0 现场检查", "人行金融基础数据", "新资本办法 (CAR)", "二代征信", "绿色金融 G44/G4A"],
+            "five_core_pillars": [
+                "需求访谈 → 高准确度 IT-Mapping 抽取 + 物理 Schema 探活 + 多方言 ETL 直出",
+                "监管发文 → 可执行 SQL 校验规则编译 + AI 修复 SQL 建议 + 数据治理派单",
+                "数据测试差异五维定性 + 专用补录台账 Excel 双向闭环与 DuckDB 物化消差",
+                "项目过程资产沉淀 + 跨项目 JSON 资产包导入/导出与复用排行榜",
+                "AI 交付文档工厂（9 Word + 3 Excel + 2 SQL + 2 JSON 终极 16 件套一键打包）",
+            ],
+            "agents_count": 13,
+        }

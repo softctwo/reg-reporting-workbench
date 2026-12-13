@@ -33,7 +33,7 @@ import { WeeklyReportView } from './views/WeeklyReportView';
 import { DeployOpsView } from './views/DeployOpsView';
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ModuleId>('delivery_batch');
+  const [activeModule, setActiveModule] = useState<ModuleId>('core_productivity');
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [agents, setAgents] = useState<AgentSpec[]>([]);
   const [domainYamls, setDomainYamls] = useState<Record<string, string>>({});
