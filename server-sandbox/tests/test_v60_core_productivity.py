@@ -224,6 +224,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     hb = client.get("/api/core-prod/assets/handbook.md")
     assert hb.status_code == 200 and "过程资产复用手册" in hb.text
 
-    # OpenAPI endpoint count now >= 131!
+    # v75.0 Daily Standup Action Briefing & 132+ OpenAPI milestone!
+    st = client.get("/api/core-prod/daily-standup").json()
+    assert len(st["actions"]) == 4 and "驻场早会播报" in st["standup_text"]
+
+    # OpenAPI endpoint count now >= 132!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 131
+    assert len(openapi["paths"]) >= 132

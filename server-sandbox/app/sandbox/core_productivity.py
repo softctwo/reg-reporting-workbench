@@ -1538,3 +1538,27 @@ class CoreProductivityEngine:
                 lines.append(f"  - 摘要：{it['summary']}")
             lines.append("")
         return "\n".join(lines)
+
+    def generate_daily_standup_brief(self) -> Dict[str, Any]:
+        """v75.0: 自动汇总今日驻场站会 P0 阻塞项、需对接行方部门与行动清单。"""
+        triage = self.triage_test_diffs()
+        unresolved = [c for c in triage["cases"] if not c.get("resolved")]
+        rdy = self.get_readiness_checklist()
+        actions = [
+            {"priority": "P0", "dept": "总行风险管理部", "task": "复核 DIFF-5W-03 人为考核调表底稿并签署合规说明函"},
+            {"priority": "P0", "dept": "绿色金融部", "task": "完成专用补录台账 Excel 回传并执行 DuckDB 物化消差"},
+            {"priority": "P1", "dept": "公司金融部/科技部", "task": "关闭 IT-Mapping 二次业务口径澄清确认单签字"},
+            {"priority": "P1", "dept": "监管报送ETL研发组", "task": "修复 EAST 5.0 表外欠息累加逻辑并重跑回归测试"},
+        ]
+        summary_text = (
+            f"【RegPilot 驻场早会播报 · {datetime.now().strftime('%Y-%m-%d')}】\n"
+            f"当前五大核心就绪度：{rdy['readiness_pct']}% | 待闭环核心差异：{len(unresolved)} 项\n"
+            + "\n".join(f"- [{a['priority']}] ({a['dept']}) {a['task']}" for a in actions)
+        )
+        return {
+            "date": datetime.now().strftime("%Y-%m-%d"),
+            "readiness_pct": rdy["readiness_pct"],
+            "unresolved_diffs": len(unresolved),
+            "actions": actions,
+            "standup_text": summary_text,
+        }

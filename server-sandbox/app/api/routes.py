@@ -1646,4 +1646,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Process_Assets_Handbook.md"'},
         )
 
+    @r.get("/core-prod/daily-standup")
+    def cp_daily_standup() -> Dict[str, Any]:
+        return core_prod.generate_daily_standup_brief()
+
     return r

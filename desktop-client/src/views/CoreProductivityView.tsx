@@ -53,6 +53,7 @@ export function CoreProductivityView({
   const [remediationMsg, setRemediationMsg] = useState('');
   const [weeklyBrief, setWeeklyBrief] = useState<any>(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [standup, setStandup] = useState<any>(null);
   const [autopilotRes, setAutopilotRes] = useState<any>(null);
   const [autopilotRunning, setAutopilotRunning] = useState(false);
   const [mergeSqlMap, setMergeSqlMap] = useState<Record<string, string>>({});
@@ -188,6 +189,11 @@ export function CoreProductivityView({
     setWeeklyBrief(res);
   };
 
+  const handleLoadStandup = async () => {
+    const res = await apiGet('/api/core-prod/daily-standup');
+    setStandup(res);
+  };
+
   const handleRunAutopilot = async () => {
     setAutopilotRunning(true);
     try {
@@ -321,22 +327,52 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v74.0 · 131+ API 旗舰版
+              SDD v75.0 · 132+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
             直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账物化消差 → 过程资产跨项目复用 → AI 交付文档工厂
           </p>
         </div>
-        <button
-          onClick={handleRunAutopilot}
-          disabled={autopilotRunning}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-60"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>{autopilotRunning ? '全链路自治运行中...' : '一键自治跑通五大引擎 (Auto-Pilot)'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleLoadStandup}
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+          >
+            今日驻场站会播报 (v75)
+          </button>
+          <button
+            onClick={handleRunAutopilot}
+            disabled={autopilotRunning}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-60"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{autopilotRunning ? '全链路自治运行中...' : '一键自治跑通五大引擎 (Auto-Pilot)'}</span>
+          </button>
+        </div>
       </div>
+
+      {standup && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-amber-900">
+            <span>📋 驻场早会行动清单（{standup.date} · 待闭环核心差异 {standup.unresolved_diffs} 项）</span>
+            <button onClick={() => setStandup(null)} className="text-amber-600 hover:text-amber-800 cursor-pointer">收起</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {(standup.actions || []).map((a: any, i: number) => (
+              <div key={i} className="bg-white rounded-lg p-2.5 border border-amber-100 text-xs flex items-start gap-2">
+                <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold shrink-0 ${a.priority === 'P0' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}`}>
+                  {a.priority}
+                </span>
+                <div>
+                  <div className="font-semibold text-slate-800">{a.dept}</div>
+                  <div className="text-slate-600 mt-0.5">{a.task}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {autopilotRes && (
         <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-2">
