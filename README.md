@@ -1,6 +1,19 @@
-# RegPilot 3.0 · 监管报送项目实施工作台（SDD v140.0 GA 商业化终极发行版）
+# RegPilot 4.0 · 监管报送项目实施工作台（SDD v150.0 LTS 长期支持旗舰版）
 
-面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **196+ 生产级 OpenAPI 接口**、**SQLite 持久化用户与防爆破锁定**、**报送前五维预检绿码合格证**、**银行监管领域三层 ASR 增强与 LoRA 微调套件**、**离线 Docker Compose / 信创 ARM64 K8s Helm / Electron 桌面打包** 与 **13 份 SDD Agent YAML 契约**。
+面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **230 个生产级 OpenAPI 接口**、**SQLite 持久化用户与防爆破锁定**、**报送前五维预检绿码合格证**、**银行监管领域三层 ASR 增强与 LoRA 微调套件**、**离线 Docker Compose / 信创 ARM64 K8s Helm / Electron 桌面打包** 与 **13 份 SDD Agent YAML 契约**。
+
+## 快速启动（v150.0 LTS）
+```bash
+make dev      # 一键拉起后端沙箱 (8000) + 前端工作台 (5173)
+make test     # 全量后端 27 Pytest + 前端 13 Vitest
+make smoke    # 环境体检 CLI + 真进程 uvicorn 端到端冒烟验收
+```
+> 银行现场 PoC 演示指南见：[docs/BANK_POC_PLAYBOOK.md](docs/BANK_POC_PLAYBOOK.md)
+
+## v141.0 ~ v150.0 LTS · RegPilot 4.0 架构提纯与现场零摩擦交付
+- **架构彻底瘦身**：将 `core_productivity.py` 文档与交付工厂拆离为 `CoreProdDeliveryMixin`，主文件缩减近半。
+- **首页视觉减负与 PoC 动线**：首页重塑为 6 大清晰 Tab（底部重型工具收拢至 Tab ⑥「实战直通车 & 报送绿码」），新增可收起的「5 分钟银行 PoC 黄金演示引导条」。
+- **CI 真进程冒烟门禁**：`.github/workflows/sdd-ci.yml` 正式接入 `regpilot_doctor.py` 与 `smoke_e2e.py` 真进程端到端冒烟验证。
 
 ## v121.0 ~ v140.0 GA · RegPilot 3.0 四大工程收官
 - **工程一（v121–v125）· 持久化账号安全 & 前端实战补全**：SQLite 持久化用户库（动态建号、自助改密、禁启用、5 次输错自动锁定 15 分钟 HTTP 423）、企业 LDAP/企微/IAM SSO 适配层；前端正式上线 **双 CSV 真实大表主键对账台** 与 **交互式 ASR 语料并排校对台**。

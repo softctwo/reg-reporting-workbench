@@ -46,7 +46,7 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-600 text-white font-semibold">
-          SDD v140.0 · 3.0 GA
+          SDD v150.0 LTS
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
           <span>项目空间：</span>

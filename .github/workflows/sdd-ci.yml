@@ -21,6 +21,10 @@ jobs:
       - name: Run SDD spec validation & DuckDB/HITL/SSH/v2 tests
         working-directory: server-sandbox
         run: PYTHONPATH=. pytest -v
+      - name: Run RegPilot Environment Doctor & Live Uvicorn E2E Smoke (v147)
+        run: |
+          python scripts/regpilot_doctor.py
+          python scripts/smoke_e2e.py
 
   desktop-client-build:
     name: Desktop Client TypeCheck & Vite Build

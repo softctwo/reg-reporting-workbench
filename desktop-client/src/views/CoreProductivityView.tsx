@@ -20,7 +20,7 @@ import { TopStatusBanners } from './core-prod/TopStatusBanners';
 import { ProductionSuiteDrawer } from './core-prod/ProductionSuiteDrawer';
 import { V3WorkbenchPanels } from './core-prod/V3WorkbenchPanels';
 
-type PillarTab = 'interview' | 'policy_dq' | 'diff_ledger' | 'assets' | 'docs';
+type PillarTab = 'interview' | 'policy_dq' | 'diff_ledger' | 'assets' | 'docs' | 'prod_v3';
 
 const CAUSE_STYLE: Record<string, string> = {
   HISTORICAL_REPORTING_ERROR: 'bg-sky-50 text-sky-700 border-sky-200',
@@ -38,6 +38,7 @@ export function CoreProductivityView({
   onRunAgent?: (agentId: string, payload?: Record<string, unknown>) => void;
 }) {
   const [tab, setTab] = useState<PillarTab>('interview');
+  const [showPocBar, setShowPocBar] = useState(true);
 
   // Pillar 1: Interview -> IT-Mapping
   const [interviewNotes, setInterviewNotes] = useState(
@@ -462,7 +463,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v140.0 · RegPilot 3.0 GA（196+ API）
+              SDD v150.0 LTS · RegPilot 4.0（230 API）
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -520,7 +521,36 @@ export function CoreProductivityView({
         </div>
       )}
 
-      {/* 5 Pillar Tabs */}
+      {/* v145: Compact 5-Minute Bank PoC Guided Tour Bar */}
+      {showPocBar && (
+        <div className="bg-slate-900 text-slate-100 px-4 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-blue-600 text-white font-semibold text-[11px]">5分钟 PoC 黄金动线</span>
+            {[
+              { t: 'interview' as PillarTab, label: '1. 字幕纠偏抽Mapping' },
+              { t: 'policy_dq' as PillarTab, label: '2. 发文编译DQ规则' },
+              { t: 'diff_ledger' as PillarTab, label: '3. 补录物化消差' },
+              { t: 'prod_v3' as PillarTab, label: '4. 五维预检拿绿码' },
+              { t: 'docs' as PillarTab, label: '5. 导出19件套结项包' },
+            ].map((s) => (
+              <button
+                key={s.label}
+                onClick={() => setTab(s.t)}
+                className={`px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                  tab === s.t ? 'bg-white text-slate-900 font-semibold' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setShowPocBar(false)} className="text-slate-400 hover:text-white text-[11px] cursor-pointer">
+            隐藏引导
+          </button>
+        </div>
+      )}
+
+      {/* 6 Pillar Tabs (v144 refined layout) */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
         {[
           { id: 'interview' as PillarTab, label: '① 访谈→IT-Mapping 抽取', icon: MessageSquareCode },
@@ -528,6 +558,7 @@ export function CoreProductivityView({
           { id: 'diff_ledger' as PillarTab, label: '③ 差异五维定性 & 补录台账', icon: GitCompareArrows },
           { id: 'assets' as PillarTab, label: '④ 过程资产沉淀复用', icon: FolderArchive },
           { id: 'docs' as PillarTab, label: '⑤ AI 交付文档工厂', icon: FileText },
+          { id: 'prod_v3' as PillarTab, label: '⑥ 实战直通车 & 报送绿码', icon: Sparkles },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -1422,20 +1453,23 @@ export function CoreProductivityView({
         </div>
       )}
 
-      {/* Phase 2 & 3: Audio ASR, Local RAG, External DQ Sample & Policy Lineage Impact */}
-      <ProductionSuiteDrawer
-        onAudioTranscribed={(data) => {
-          setAsrCorrectRes(data.asr_correction);
-          if (data.asr_correction?.corrected_transcript) {
-            setInterviewNotes(data.asr_correction.corrected_transcript);
-          }
-          setExtractRes(data.mapping_extraction);
-          setSchemaVerifyRes(data.schema_verification);
-        }}
-      />
-
-      {/* RegPilot 3.0 (v121-v140 GA): Dual CSV Reconcile, ASR Corpus Studio & Pre-Submission Green-Code Gate */}
-      <V3WorkbenchPanels />
+      {/* PILLAR 6 (v144): Consolidated Production Suite & Pre-Submission Green-Code Gate */}
+      {tab === 'prod_v3' && (
+        <div className="space-y-4">
+          <ProductionSuiteDrawer
+            onAudioTranscribed={(data) => {
+              setAsrCorrectRes(data.asr_correction);
+              if (data.asr_correction?.corrected_transcript) {
+                setInterviewNotes(data.asr_correction.corrected_transcript);
+              }
+              setExtractRes(data.mapping_extraction);
+              setSchemaVerifyRes(data.schema_verification);
+              setTab('interview');
+            }}
+          />
+          <V3WorkbenchPanels />
+        </div>
+      )}
     </div>
   );
 }
