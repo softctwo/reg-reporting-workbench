@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPost, streamSse } from './api/client';
+import { apiGet, apiPost, setApiWorkspaceContext, streamSse } from './api/client';
 import type { AgentSpec, CopilotEvent, HealthStatus, HitlRequest, ModuleId } from './types';
 import { TopBar } from './components/TopBar';
 import { SidebarNav } from './components/SidebarNav';
@@ -47,6 +47,12 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
   const [activeRole, setActiveRole] = useState('PMO');
+  const [activeProjectId, setActiveProjectId] = useState('default');
+
+  useEffect(() => {
+    setApiWorkspaceContext(activeProjectId, activeRole);
+    setRefreshKey((k) => k + 1);
+  }, [activeProjectId, activeRole]);
 
   const refreshGlobal = useCallback(async () => {
     try {
@@ -184,6 +190,8 @@ export default function App() {
         pendingHitlCount={pendingHitlCount}
         activeRole={activeRole}
         onChangeRole={setActiveRole}
+        activeProjectId={activeProjectId}
+        onChangeProject={setActiveProjectId}
         copilotOpen={copilotOpen}
         onToggleCopilot={() => setCopilotOpen((v) => !v)}
         onOpenSpecs={() => setSpecModalOpen(true)}

@@ -1,8 +1,14 @@
-# RegPilot · 监管报送项目实施工作台（SDD v84.0 商业银行监管实施全景旗舰平台）
+# RegPilot · 监管报送项目实施工作台（SDD v88.0 Phase 1 架构瘦身与安全底座版）
 
-面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **156+ 生产级 OpenAPI 接口**、**19 件套终极结项交付大礼包** 与 **13 份 SDD Agent YAML 契约**。
+面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **158+ 生产级 OpenAPI 接口**、**多银行项目空间隔离**、**后端强制 RBAC 权限门禁**、**19 件套终极结项交付大礼包** 与 **13 份 SDD Agent YAML 契约**。
 
-## v60.0 ~ v84.0 监管实施五大核心生产力引擎（默认首页直达 · 156+ API 旗舰里程碑）
+## v85.0 ~ v88.0 Phase 1 架构瘦身与企业安全底座
+- **v85.0 后端路由与核心引擎模块化拆分**：将 `routes.py` 拆出 `app/api/routers/core_prod_router.py` 与 `specialized_router.py`，将 `core_productivity.py` 高阶扩展抽离为 `CoreProdExtensionsMixin`，158+ 路由 100% 向后兼容。
+- **v86.0 前端旗舰视图拆分与测试加固**：拆出 `AsrWorkbenchPanel.tsx` 与 `TopStatusBanners.tsx` 独立子组件，Vitest 用例扩充至 9/9 零警告通过。
+- **v87.0 多银行项目空间隔离**：基于 `ContextVar` + `X-RegPilot-Project-Id` 请求头实现 SQLite 状态按银行项目彻底隔离，顶部栏支持实时切换不同银行实施空间。
+- **v88.0 后端强制 RBAC 权限拦截中间件**：在 FastAPI 中间件层按 `X-RegPilot-Role` 对生产 HITL 审批、补录台账风控签批、沙箱重置实施 403 硬拦截与 `RBAC_DENIED` 审计留痕。
+
+## v60.0 ~ v84.0 监管实施五大核心生产力引擎（默认首页直达）
 - **🚀 一键自治跑通五大引擎（Auto-Pilot）**：单次点击自动贯通「访谈抽 Mapping + Schema 探活 + ETL 直出 → 发文编译 SQL 规则并派单 → 五维差异定性 + 补录台账物化消差归零 → 过程资产自动沉淀 → 周报与 ROI 战果汇总」，并支持一键生成《投产上线总评与移交档案.docx》与补录台账 RDM 幂等去重融合 SQL。
 - **① 需求访谈 → ASR 元数据错字纠偏与 Whisper LoRA 微调套件 (v82) → 高准确度 IT-Mapping → 物理 Schema 探活 → 多方言 ETL 直出**：支持数仓元数据热词表（Whisper `initial_prompt` / FunASR `hotwords.txt`）、音近错听自动纠偏（如 `欧迪斯考龙→ods_core_loan`、`意思特5.0→EAST 5.0`）、金标准微调语料 `.jsonl` 与 LoRA 微调脚本导出；支持按说话人转写稿解析、上传 `.docx`/`.txt` 访谈纪要，导出《业务口径二次澄清确认单.docx》，并一键直出四方言生产级 ETL SQL。
 - **② 监管发文 → 校验规则编译、SQL 脚本导出与数据治理闭环**：输入监管发文条款，AI 自动编译可执行 DuckDB SQL 检核规则并立即沙箱跑批，支持一键导出可落地 `.sql` 检核脚本包与三路径治理派单。

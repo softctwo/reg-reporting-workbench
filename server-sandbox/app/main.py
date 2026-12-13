@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.agents.orchestrator import MasterOrchestrator
+from app.core.workspace_context import ACTIVE_PROJECT_ID, ACTIVE_ROLE, check_rbac_access
 from app.agents.workflow_dag import PolicyToDeployDagEngine
 from app.api.routes import register_routes
 from app.core.audit import AuditLedger
@@ -123,9 +125,31 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def workspace_and_rbac_middleware(request: Request, call_next):
+        project_id = (request.headers.get("X-RegPilot-Project-Id") or "default").strip() or "default"
+        role = (request.headers.get("X-RegPilot-Role") or "PMO").strip().upper() or "PMO"
+        denied_reason = check_rbac_access(role, request.method, request.url.path)
+        if denied_reason:
+            audit.record(role, "RBAC_DENIED", request.url.path, "FORBIDDEN", {"project_id": project_id, "reason": denied_reason})
+            return JSONResponse(status_code=403, content={"detail": denied_reason, "role": role, "project_id": project_id})
+
+        tok_proj = ACTIVE_PROJECT_ID.set(project_id)
+        tok_role = ACTIVE_ROLE.set(role)
+        try:
+            response = await call_next(request)
+            response.headers["X-RegPilot-Active-Project"] = project_id
+            response.headers["X-RegPilot-Active-Role"] = role
+            return response
+        finally:
+            ACTIVE_PROJECT_ID.reset(tok_proj)
+            ACTIVE_ROLE.reset(tok_role)
+
     app.include_router(
         register_routes(
             {
+                "state_store": state_store,
                 "specs": specs,
                 "warehouse": warehouse,
                 "etl": etl,

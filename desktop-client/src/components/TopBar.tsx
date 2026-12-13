@@ -6,6 +6,8 @@ interface Props {
   pendingHitlCount: number;
   activeRole?: string;
   onChangeRole?: (role: string) => void;
+  activeProjectId?: string;
+  onChangeProject?: (projectId: string) => void;
   copilotOpen: boolean;
   onToggleCopilot: () => void;
   onOpenSpecs: () => void;
@@ -19,6 +21,8 @@ export function TopBar({
   pendingHitlCount,
   activeRole = 'PMO',
   onChangeRole,
+  activeProjectId = 'default',
+  onChangeProject,
   copilotOpen,
   onToggleCopilot,
   onOpenSpecs,
@@ -38,13 +42,20 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
-          SDD v84.0
+          SDD v88.0
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
-          <span>项目：</span>
-          <span className="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50/70 text-slate-800 font-medium">
-            2026年Q4 1104 / EAST 5.0 监管报送项目
-          </span>
+          <span>项目空间：</span>
+          <select
+            aria-label="项目隔离空间切换"
+            value={activeProjectId}
+            onChange={(e) => onChangeProject?.(e.target.value)}
+            className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50/70 text-slate-800 font-medium text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+          >
+            <option value="default">2026年Q4 1104 / EAST 5.0 主项目（默认空间）</option>
+            <option value="jiangnan_rcb">江南农村商业银行 · 监管报送隔离空间</option>
+            <option value="suzhou_bank">苏州银行 · 1104/EAST5 隔离空间</option>
+          </select>
         </div>
       </div>
 

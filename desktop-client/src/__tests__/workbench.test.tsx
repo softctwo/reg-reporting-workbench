@@ -6,11 +6,14 @@ import { SpecBrowserModal } from '../components/SpecBrowserModal';
 import { LineageSvgGraph } from '../components/LineageSvgGraph';
 import { CommandPalette } from '../components/CommandPalette';
 import { CoreProductivityView } from '../views/CoreProductivityView';
+import { AsrWorkbenchPanel } from '../views/core-prod/AsrWorkbenchPanel';
+import { TopStatusBanners } from '../views/core-prod/TopStatusBanners';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v84.0 badge and RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v88.0 badge, project isolation & RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
+    const onChangeProject = vi.fn();
     render(
       <TopBar
         health={{
@@ -24,18 +27,22 @@ describe('RegPilot Desktop Workbench Components', () => {
         pendingHitlCount={2}
         activeRole="PMO"
         onChangeRole={onChangeRole}
+        activeProjectId="default"
+        onChangeProject={onChangeProject}
         copilotOpen={true}
         onToggleCopilot={vi.fn()}
         onOpenSpecs={onOpenSpecs}
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v84.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v88.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText('RBAC角色切换'), { target: { value: 'BANK_APPROVER' } });
     expect(onChangeRole).toHaveBeenCalledWith('BANK_APPROVER');
+    fireEvent.change(screen.getByLabelText('项目隔离空间切换'), { target: { value: 'jiangnan_rcb' } });
+    expect(onChangeProject).toHaveBeenCalledWith('jiangnan_rcb');
   });
 
   it('navigates across all core lifecycle modules in SidebarNav', () => {
@@ -138,5 +145,93 @@ describe('RegPilot Desktop Workbench Components', () => {
     expect(screen.getByText(/访谈→IT-Mapping 抽取/)).toBeTruthy();
     expect(screen.getByText(/差异五维定性 & 补录台账/)).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it('renders AsrWorkbenchPanel corrections diff and triggers custom phonetic rule save (v86)', () => {
+    const onAdd = vi.fn();
+    render(
+      <AsrWorkbenchPanel
+        asrCorrectRes={{
+          correction_count: 2,
+          corpus_total_samples: 5,
+          corrections: [
+            { wrong: '欧迪斯考龙', corrected: 'ods_core_loan', reason: '数仓表名音译纠偏' },
+            { wrong: '意思特5.0', corrected: 'EAST 5.0', reason: '监管制度名音译纠偏' },
+          ],
+        }}
+        onCloseCorrect={vi.fn()}
+        customWrong="西比爱斯"
+        onChangeCustomWrong={vi.fn()}
+        customRight="CBS核心"
+        onChangeCustomRight={vi.fn()}
+        onAddCustomRule={onAdd}
+        customRuleMsg=""
+        asrKit={null}
+        onCloseKit={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/修正 2 处音近错听/)).toBeTruthy();
+    expect(screen.getByText('ods_core_loan')).toBeTruthy();
+    fireEvent.click(screen.getByText('沉淀词条'));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders AsrWorkbenchPanel LoRA kit download links and prompt preview (v86)', () => {
+    render(
+      <AsrWorkbenchPanel
+        asrCorrectRes={null}
+        onCloseCorrect={vi.fn()}
+        customWrong=""
+        onChangeCustomWrong={vi.fn()}
+        customRight=""
+        onChangeCustomRight={vi.fn()}
+        onAddCustomRule={vi.fn()}
+        customRuleMsg=""
+        asrKit={{
+          hotwords: {
+            total_hotwords: 48,
+            whisper_initial_prompt: '商业银行监管报送',
+            funasr_hotwords_txt: 'ods_core_loan 35',
+          },
+          loraKit: {
+            base_model: 'openai/whisper-large-v3-turbo',
+            sample_count: 6,
+            recommended_hardware: '单张 RTX 4090 (24GB)',
+            finetune_script_py: 'LoraConfig(r=16)',
+          },
+        }}
+        onCloseKit={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/热词 48 个/)).toBeTruthy();
+    expect(screen.getByText(/下载离线 LoRA 微调包/)).toBeTruthy();
+    expect(screen.getByText(/导出纠偏词典 JSON/)).toBeTruthy();
+  });
+
+  it('renders TopStatusBanners standup, autopilot and readiness progress (v86)', () => {
+    render(
+      <TopStatusBanners
+        standup={{
+          date: '2026-12-13',
+          unresolved_diffs: 3,
+          actions: [{ priority: 'P0', dept: '科技部', task: '修复表外欠息ETL' }],
+        }}
+        onCloseStandup={vi.fn()}
+        autopilotRes={{
+          completed_at: '2026-12-13 12:00',
+          steps: [{ step: 1, name: '访谈抽Mapping', summary: '抽取4字段' }],
+        }}
+        onCloseAutopilot={vi.fn()}
+        readiness={{
+          completed_steps: 4,
+          total_steps: 5,
+          readiness_pct: 80,
+          items: [{ id: '1', label: 'IT-Mapping就绪', done: true }],
+        }}
+      />
+    );
+    expect(screen.getByText(/驻场早会行动清单/)).toBeTruthy();
+    expect(screen.getByText(/Auto-Pilot 五大核心引擎/)).toBeTruthy();
+    expect(screen.getByText(/4\/5 \(80%\)/)).toBeTruthy();
   });
 });

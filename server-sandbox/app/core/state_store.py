@@ -5,6 +5,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from app.core.workspace_context import scope_kv_key
+
 
 class StateStore:
     """Lightweight SQLite persistence store for workbench settings, mounted catalog path, and adopted mappings."""
@@ -32,15 +34,17 @@ class StateStore:
         )
         self.conn.commit()
 
-    def set_kv(self, key: str, value: Any) -> None:
+    def set_kv(self, key: str, value: Any, *, scoped: bool = True) -> None:
+        actual_key = scope_kv_key(key) if scoped else key
         self.conn.execute(
             "INSERT OR REPLACE INTO kv_state (key, value_json) VALUES (?, ?)",
-            (key, json.dumps(value, ensure_ascii=False)),
+            (actual_key, json.dumps(value, ensure_ascii=False)),
         )
         self.conn.commit()
 
-    def get_kv(self, key: str, default: Any = None) -> Any:
-        row = self.conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (key,)).fetchone()
+    def get_kv(self, key: str, default: Any = None, *, scoped: bool = True) -> Any:
+        actual_key = scope_kv_key(key) if scoped else key
+        row = self.conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (actual_key,)).fetchone()
         if not row:
             return default
         return json.loads(row[0])

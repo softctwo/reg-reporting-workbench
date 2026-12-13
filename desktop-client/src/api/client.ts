@@ -1,5 +1,21 @@
+let currentProjectId = 'default';
+let currentRole = 'PMO';
+
+export function setApiWorkspaceContext(projectId: string, role: string) {
+  currentProjectId = projectId || 'default';
+  currentRole = role || 'PMO';
+}
+
+function buildContextHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
+    'X-RegPilot-Project-Id': currentProjectId,
+    'X-RegPilot-Role': currentRole,
+    ...(extra || {}),
+  };
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(path);
+  const res = await fetch(path, { headers: buildContextHeaders() });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `HTTP ${res.status}`);
@@ -10,7 +26,7 @@ export async function apiGet<T>(path: string): Promise<T> {
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildContextHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -23,7 +39,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(path, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildContextHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -40,7 +56,7 @@ export async function streamSse(
 ): Promise<void> {
   const res = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildContextHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
