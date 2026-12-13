@@ -321,7 +321,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v73.0 · 130+ API 旗舰里程碑
+              SDD v74.0 · 131+ API 旗舰版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -958,6 +958,12 @@ export function CoreProductivityView({
               >
                 导入跨项目资产包
               </button>
+              <a
+                href="/api/core-prod/assets/handbook.md"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium"
+              >
+                导出复用手册 (.md)
+              </a>
               <a
                 href="/api/core-prod/assets/export.json"
                 target="_blank"

@@ -1518,3 +1518,23 @@ class CoreProductivityEngine:
             ]
         )
         return "\n".join(lines)
+
+    def export_assets_handbook_md(self) -> str:
+        """v74.0: 将过程资产复用库按分类导出为团队培训/Wiki 可用的 Markdown 复用手册。"""
+        assets = self.list_reusable_assets()["assets"]
+        stats = self.get_asset_reuse_stats()
+        lines = [
+            "# RegPilot · 监管报送项目过程资产复用手册 (SDD v74.0)",
+            f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 资产总数：**{stats['total_assets']}** | 累计跨项目复用：**{stats['total_reuse_hits']} 次**",
+            "",
+        ]
+        by_cat: Dict[str, List[Dict[str, Any]]] = {}
+        for a in assets:
+            by_cat.setdefault(a.get("category", "OTHER"), []).append(a)
+        for cat, items in by_cat.items():
+            lines.append(f"## 分类：{cat}（共 {len(items)} 项）")
+            for it in items:
+                lines.append(f"- **{it['asset_id']} · {it['title']}**（适用制度：{it['regime']} · 已复用 {it['reuse_count']} 次）")
+                lines.append(f"  - 摘要：{it['summary']}")
+            lines.append("")
+        return "\n".join(lines)

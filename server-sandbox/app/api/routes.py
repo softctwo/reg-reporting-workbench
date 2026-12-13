@@ -1637,4 +1637,13 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Executive_Delivery_Whitepaper.md"'},
         )
 
+    @r.get("/core-prod/assets/handbook.md")
+    def cp_export_assets_handbook_md() -> Response:
+        md = core_prod.export_assets_handbook_md()
+        return Response(
+            content=md.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Process_Assets_Handbook.md"'},
+        )
+
     return r

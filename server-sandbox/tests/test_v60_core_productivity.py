@@ -220,6 +220,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     md_resp = client.get("/api/core-prod/executive-report.md")
     assert md_resp.status_code == 200 and "六大监管制度自动化规则覆盖率" in md_resp.text
 
-    # OpenAPI endpoint count now >= 130!
+    # v74.0 Process Assets Reuse Handbook Markdown & 131+ OpenAPI!
+    hb = client.get("/api/core-prod/assets/handbook.md")
+    assert hb.status_code == 200 and "过程资产复用手册" in hb.text
+
+    # OpenAPI endpoint count now >= 131!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 130
+    assert len(openapi["paths"]) >= 131
