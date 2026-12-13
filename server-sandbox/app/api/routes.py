@@ -1154,4 +1154,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     from app.api.routers.v2_security_ops_router import build_v2_security_ops_router
     r.include_router(build_v2_security_ops_router(ctx))
 
+    # --- v112.0 ~ v120.0: Battle 3 & 4 4-Stage Approval, Variance Explainer, SQL Perf & Prometheus ---
+    from app.api.routers.v2_enterprise_router import build_v2_enterprise_router
+    r.include_router(build_v2_enterprise_router(ctx))
+
     return r

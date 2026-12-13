@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: regpilot-sandbox
+  labels:
+    app: regpilot-sandbox
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: regpilot-sandbox
+  template:
+    metadata:
+      labels:
+        app: regpilot-sandbox
+      annotations:
+        prometheus.io/scrape: "{{ .Values.monitoring.prometheusScrape }}"
+        prometheus.io/path: "{{ .Values.monitoring.metricsPath }}"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: sandbox
+          image: "{{ .Values.image.backend.repository }}:{{ .Values.image.backend.tag }}"
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: state-vol
+              mountPath: /app/state
+      volumes:
+        - name: state-vol
+          emptyDir: {}

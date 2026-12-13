@@ -21,6 +21,12 @@ class PolicyImpactBody(BaseModel):
     policy_change_text: str
 
 
+class ProbeDsnBody(BaseModel):
+    dsn: str = "duckdb://sandbox"
+    table_name: str = ""
+    sample_limit: int = 100
+
+
 def build_phase3_router(ctx: Dict[str, Any]) -> APIRouter:
     """SDD Phase 3 (v93-v96): 独立分行补录门户、外库只读采样 DQ、双 CSV 大表对账与政策变更血缘穿透路由。"""
     r = APIRouter()
@@ -71,5 +77,14 @@ def build_phase3_router(ctx: Dict[str, Any]) -> APIRouter:
         res = bridge.analyze_policy_lineage_impact(body.policy_change_text)
         audit.record("01_policy_interpreter", "POLICY_LINEAGE_IMPACT", "6-Layer Lineage", "SUCCESS", {"assets": res["impacted_assets_count"]})
         return res
+
+    @r.post("/prod-bridge/probe-dsn")
+    def pb_probe_dsn(body: ProbeDsnBody) -> Dict[str, Any]:
+        try:
+            res = bridge.probe_external_readonly_dsn(body.dsn, body.table_name, body.sample_limit)
+            audit.record("02_metadata_analyst", "PROBE_EXTERNAL_DSN", res["driver"], "CONNECTED", {"tables": len(res["tables_discovered"])})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     return r

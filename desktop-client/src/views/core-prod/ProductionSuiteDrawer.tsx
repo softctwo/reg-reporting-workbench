@@ -12,6 +12,9 @@ export function ProductionSuiteDrawer({ onAudioTranscribed }: Props) {
   const [policyText, setPolicyText] = useState('新版 EAST 5.0 要求增补绿色金融 G44 子分类，并将表外欠息合并计入 qxje 字段');
   const [impactRes, setImpactRes] = useState<any>(null);
   const [sampleRes, setSampleRes] = useState<any>(null);
+  const [varianceRes, setVarianceRes] = useState<any>(null);
+  const [approvalsRes, setApprovalsRes] = useState<any>(null);
+  const [sqlOptRes, setSqlOptRes] = useState<any>(null);
   const [audioMsg, setAudioMsg] = useState('');
 
   const handleAudioUpload = async (file: File) => {
@@ -45,6 +48,29 @@ export function ProductionSuiteDrawer({ onAudioTranscribed }: Props) {
     setSampleRes(res);
   };
 
+  const handleLoadVariance = async () => {
+    const res = await apiGet<any>('/api/v2/variance/explain');
+    setVarianceRes(res);
+  };
+
+  const handleLoadApprovals = async () => {
+    const res = await apiGet<any>('/api/v2/approvals');
+    setApprovalsRes(res);
+  };
+
+  const handleAdvanceApproval = async (approvalId: string) => {
+    await apiPost(`/api/v2/approvals/${approvalId}/advance`, { decision: 'APPROVE', actor: '行方风控终审' });
+    await handleLoadApprovals();
+  };
+
+  const handleDiagnoseSql = async () => {
+    const res = await apiPost<any>('/api/v2/sql/optimize', {
+      sql: "SELECT * FROM rdm_loan_detail WHERE SUBSTR(cust_id, 1, 3) = 'C01' AND loan_id NOT IN (SELECT id FROM tmp)",
+      dialect: 'GaussDB/PG',
+    });
+    setSqlOptRes(res);
+  };
+
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -74,6 +100,24 @@ export function ProductionSuiteDrawer({ onAudioTranscribed }: Props) {
           >
             <Database className="w-3.5 h-3.5 text-blue-600" />
             <span>外库只读采样 DQ 探活 (v94)</span>
+          </button>
+          <button
+            onClick={handleLoadApprovals}
+            className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+          >
+            四级审批流 (v112)
+          </button>
+          <button
+            onClick={handleLoadVariance}
+            className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium cursor-pointer"
+          >
+            跨期指标异动归因 (v113)
+          </button>
+          <button
+            onClick={handleDiagnoseSql}
+            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-medium cursor-pointer"
+          >
+            SQL性能与索引顾问 (v114)
           </button>
         </div>
       </div>
@@ -164,6 +208,60 @@ export function ProductionSuiteDrawer({ onAudioTranscribed }: Props) {
             只读限流探测 ({sampleRes.dialect}) · 采样 {sampleRes.sampled_rows} 行 · 告警字段 {sampleRes.alert_columns} 个
           </div>
           <div>{sampleRes.readonly_sample_sql}</div>
+        </div>
+      )}
+
+      {approvalsRes && (
+        <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs space-y-2">
+          <div className="font-semibold text-indigo-900">银行四级报送审批流（经办 → 部门复核 → 风控终审 → 行领导签发）</div>
+          {(approvalsRes.approvals || []).map((a: any) => (
+            <div key={a.approval_id} className="p-2.5 rounded-lg bg-white border border-indigo-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-mono font-bold text-indigo-700">{a.approval_id}</span> · {a.title}
+                <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px]">{a.stage_label}</span>
+              </div>
+              {a.status !== 'APPROVED_FINAL' && (
+                <button
+                  onClick={() => handleAdvanceApproval(a.approval_id)}
+                  className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-medium cursor-pointer"
+                >
+                  审批放行至下一级
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {varianceRes && (
+        <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-2">
+          <div className="flex items-center justify-between font-semibold text-amber-900">
+            <span>跨期指标异动自动归因（{varianceRes.report_period} · 超 ±10% 预警 {varianceRes.alert_count} 项）</span>
+            <a href="/api/v2/variance/report.docx" className="px-2.5 py-1 rounded bg-amber-600 text-white text-[11px]">
+              导出异动说明函 .docx
+            </a>
+          </div>
+          {(varianceRes.variances || []).map((v: any) => (
+            <div key={v.item_code} className="p-2 rounded bg-white border border-amber-100 text-[11px]">
+              <span className="font-bold">{v.item_code} {v.item_name}</span>（环比{' '}
+              <span className={v.alert ? 'text-rose-600 font-bold' : 'text-emerald-700'}>{v.mom_pct > 0 ? `+${v.mom_pct}%` : `${v.mom_pct}%`}</span>
+              ）：{v.attribution}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sqlOptRes && (
+        <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs space-y-1.5">
+          <div className="font-semibold text-emerald-900">
+            SQL 性能诊断评分：{sqlOptRes.performance_score} 分（{sqlOptRes.grade} 级 · 发现 {sqlOptRes.findings_count} 处隐患）
+          </div>
+          {(sqlOptRes.findings || []).map((f: any, i: number) => (
+            <div key={i} className="text-[11px] text-slate-700">• [{f.severity}] {f.detail}</div>
+          ))}
+          <pre className="text-[10px] font-mono bg-slate-900 text-emerald-300 p-2 rounded">
+            {(sqlOptRes.recommended_indexes || []).join('\n')}
+          </pre>
         </div>
       )}
     </div>

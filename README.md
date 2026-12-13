@@ -1,6 +1,11 @@
-# RegPilot · 监管报送项目实施工作台（SDD v105.0 · RegPilot 2.0 战役一安全与异步底座版）
+# RegPilot 2.0 · 监管报送项目实施工作台（SDD v120.0 GA 商业化旗舰正式版）
 
-面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **178+ 生产级 OpenAPI 接口**、**金融级 HS256 JWT 认证与等保 RBAC**、**异步后台任务队列**、**SQLite 热备快照与秒级恢复**、**银行内网离线 Docker Compose 一键部署包** 与 **13 份 SDD Agent YAML 契约**。
+面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **187+ 生产级 OpenAPI 接口**、**金融级 HS256 JWT 认证与等保三级自查**、**异步后台任务队列**、**四级报送审批流**、**Prometheus `/api/metrics` 可观测性**、**离线 Docker Compose & 信创 ARM64 K8s Helm 部署套件** 与 **13 份 SDD Agent YAML 契约**。
+
+## v106.0 ~ v120.0 GA · RegPilot 2.0 战役二 ~ 四全链路收官
+- **战役二（v106–v110）· 真驱动实装**：远程 HTTP ASR（`REGPILOT_ASR_URL`）真实推理调用与热词透传；外部 SQLite/DuckDB 只读 DSN 真实探活连接；前端补齐双 CSV 大表对账与语料校对闭环。
+- **战役三（v111–v115）· 极简 6 大工作区与强合规治理**：`SidebarNav` 正式精简为 6 大旗舰主工作区（经典单点 Agent 工具默认折叠）；落地商业银行**四级报送审批流**（经办 → 部门复核 → 风控终审 → 行领导签发）、**跨期指标异动自动归因与说明函 `.docx`**、**智能 SQL 性能与索引 DDL 顾问**。
+- **战役四（v116–v120 GA）· 可观测性与信创 K8s 商业化交付**：内置 Prometheus `/api/metrics` 指标暴露、等保 2.0 三级 6 项自查接口（`/api/ops/security-selfcheck`），并在 `deploy/helm/regpilot/` 交付适配鲲鹏 ARM64 / x86_64 的信创 K8s Helm Chart 清单。
 
 ## v101.0 ~ v105.0 RegPilot 2.0 战役一（金融级安全与运维底座）
 - **v101.0 金融级账号体系与 HS256 JWT 鉴权**：PBKDF2-SHA256 加盐哈希 + 标准三段式 JWT 签发与验签，后端中间件优先信任签名 JWT（伪造返回 401，无法通过伪造 Header 绕过 RBAC）。

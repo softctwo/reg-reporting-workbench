@@ -13,7 +13,7 @@ import { BranchPortalView } from '../views/BranchPortalView';
 import { AuthAndJobsModal } from '../components/AuthAndJobsModal';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v105.0 badge, project isolation & RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v120.0 badge, project isolation & RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     const onChangeProject = vi.fn();
@@ -38,7 +38,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v105.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v120.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);

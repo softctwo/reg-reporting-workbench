@@ -47,6 +47,7 @@ from app.sandbox.core_productivity import CoreProductivityEngine
 from app.sandbox.asr_optimizer import BankingAsrOptimizer
 from app.sandbox.ai_intelligence import AiIntelligenceEngine
 from app.sandbox.production_bridge import ProductionBridgeEngine
+from app.sandbox.enterprise_governance_v2 import EnterpriseGovernanceV2Engine
 from app.sandbox.warehouse import SandboxWarehouse
 from app.sandbox.wbs_planner import WbsPlannerEngine
 
@@ -114,6 +115,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     auth_mgr = BankingAuthManager()
     job_queue = AsyncJobQueue(max_workers=4)
     backup_ops = BackupAndAuditOps(state_store, audit)
+    enterprise_v2 = EnterpriseGovernanceV2Engine(warehouse, state_store, audit, job_queue)
 
     audit.record(
         actor="system",
@@ -210,6 +212,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "auth_mgr": auth_mgr,
                 "job_queue": job_queue,
                 "backup_ops": backup_ops,
+                "enterprise_v2": enterprise_v2,
             }
         )
     )

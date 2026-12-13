@@ -1,0 +1,6 @@
+apiVersion: v2
+name: regpilot
+description: RegPilot 2.0 (SDD v120.0 GA) - 商业银行监管报送项目实施工作台信创 K8s Helm Chart
+type: application
+version: 2.0.0
+appVersion: "v120.0-GA"

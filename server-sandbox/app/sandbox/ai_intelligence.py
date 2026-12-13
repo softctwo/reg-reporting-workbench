@@ -6,6 +6,7 @@ import os
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+import httpx
 
 from app.core.llm_engine import DualModeLlmEngine
 from app.core.state_store import StateStore
@@ -104,14 +105,33 @@ class AiIntelligenceEngine:
         hotwords = self.asr_opt.generate_metadata_hotwords()
         backend = caps["asr_backend"]
 
-        # Sandbox deterministic fallback when local GPU ASR package is not installed
-        raw_transcript = (
-            f"[00:00:18] 科技部-王工：意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射到 dkye，行业分类按基比四七五四清洗\n"
-            f"[00:01:05] 绿色金融部-陈经理：绿色金融子分类标识目前在手工 Excel 台账里维护，核心表里没有字段"
-        )
-        # If uploaded file happens to be plain UTF-8 text disguised in tests, respect it cleanly
-        if filename.lower().endswith((".txt", ".srt", ".vtt")):
-            raw_transcript = raw_bytes.decode("utf-8", errors="replace")
+        # v106.0: Real remote HTTP ASR (FunASR / Whisper server) invocation when REGPILOT_ASR_URL is set
+        remote_asr = os.getenv("REGPILOT_ASR_URL", "").strip()
+        raw_transcript = ""
+        if remote_asr and not filename.lower().endswith((".txt", ".srt", ".vtt")):
+            try:
+                with httpx.Client(timeout=30.0) as hc:
+                    resp = hc.post(
+                        remote_asr,
+                        files={"file": (filename, raw_bytes, "audio/wav")},
+                        data={"prompt": hotwords["whisper_initial_prompt"], "language": "zh"},
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        raw_transcript = str(data.get("text") or data.get("transcript") or "").strip()
+                        if raw_transcript:
+                            backend = "remote_asr_http_live"
+            except Exception:
+                backend = "sandbox_acoustic_sim_fallback"
+
+        if not raw_transcript:
+            # Sandbox deterministic fallback when local GPU ASR package / remote endpoint is unavailable
+            raw_transcript = (
+                f"[00:00:18] 科技部-王工：意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射到 dkye，行业分类按基比四七五四清洗\n"
+                f"[00:01:05] 绿色金融部-陈经理：绿色金融子分类标识目前在手工 Excel 台账里维护，核心表里没有字段"
+            )
+            if filename.lower().endswith((".txt", ".srt", ".vtt")):
+                raw_transcript = raw_bytes.decode("utf-8", errors="replace")
 
         asr_res = self.asr_opt.correct_asr_transcript(raw_transcript)
         parsed = self.core_prod.parse_speaker_transcript(asr_res["corrected_transcript"], target_table=target_table)

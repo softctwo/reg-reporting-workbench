@@ -1,0 +1,22 @@
+replicaCount: 1
+architecture: "arm64" # 支持 arm64 (鲲鹏/飞腾) 与 amd64 (海光/x86)
+image:
+  backend:
+    repository: registry.bank.internal/regpilot/sandbox
+    tag: "v120.0-ga"
+    pullPolicy: IfNotPresent
+  frontend:
+    repository: registry.bank.internal/regpilot/web
+    tag: "v120.0-ga"
+    pullPolicy: IfNotPresent
+service:
+  type: NodePort
+  port: 80
+  nodePort: 30080
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClass: "standard"
+monitoring:
+  prometheusScrape: true
+  metricsPath: "/api/metrics"
