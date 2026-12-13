@@ -1587,3 +1587,26 @@ class CoreProductivityEngine:
             "maturity_level": level,
             "dimensions": dims,
         }
+
+    def export_audit_qa_handbook_docx(self) -> bytes:
+        """v77.0: 一键生成《商业银行监管现场检查迎检标准 Q&A 手册.docx》。"""
+        mat = self.compute_delivery_maturity_radar()
+        cov = self.get_regime_dq_coverage_matrix()
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        qa_pairs = [
+            ("Q1：贵行 1104 与 EAST 5.0 贷款总额如何确保表间一致？", f"A：依托 RDM 统一信贷集市底座，每日跑批自动执行 4 项跨制度硬勾稽校验，覆盖 {cov['total_rules']} 条规则（自动化率 {cov['automation_coverage_pct']}%）。"),
+            ("Q2：若发现历史报送数据口径有误，系统如何处理与留痕？", "A：严禁静默覆盖历史数据；通过五维差异定性标记为『历史报送报错』，自动生成带文号的《监管局历史口径更正说明函》报备并写入 SHA-256 审计链。"),
+            ("Q3：如何防范为满足监管考核指标而进行的人工调表行为？", "A：AI 归因引擎自动比对底稿余额与上报值，对无凭证支撑的压降自动标红为『人为考核调表』高危事件，强制触发行方风控部 RBAC 审批留痕。"),
+            ("Q4：核心系统缺失的绿色信贷/城投平台标签如何规范管理？", f"A：已建立 {len(ledgers)} 套专用补录台账系统，提供标准 Excel 模板导入、物理建表物化与 ROW_NUMBER 幂等去重回流 RDM，彻底杜绝线下散落 Excel。"),
+            ("Q5：高危生产发布与 ETL 逻辑变更如何做好权限隔离？", "A：实施四角色 RBAC 隔离与 HITL 一次性执行令牌门禁，ETL 研发无权越权审批生产部署，所有变更可 3 分钟内回滚。"),
+            ("Q6：本项目整体交付成熟度评估结论如何？", f"A：六维交付成熟度综合得分 {mat['overall_score']} 分（{mat['maturity_level']}），已具备全套 Word/Excel/SQL/JSON 16 件套迎检档案。"),
+        ]
+        doc = Document()
+        doc.add_heading("商业银行监管现场检查 — 迎检标准 Q&A 手册", level=0)
+        doc.add_paragraph(f"生成引擎：RegPilot SDD v77.0 | 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        for q, a in qa_pairs:
+            doc.add_heading(q, level=2)
+            doc.add_paragraph(a)
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()

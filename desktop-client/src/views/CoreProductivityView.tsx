@@ -332,7 +332,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v76.0 · 133+ API 旗舰里程碑
+              SDD v77.0 · 134+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1073,6 +1073,13 @@ export function CoreProductivityView({
               >
                 生成一页纸周报速报
               </button>
+              <a
+                href="/api/core-prod/audit-qa-handbook.docx"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-medium"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>监管迎检 Q&A 手册 (.docx)</span>
+              </a>
               <a
                 href="/api/core-prod/go-live-dossier.docx"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"

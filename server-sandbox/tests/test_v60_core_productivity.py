@@ -232,6 +232,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     mr = client.get("/api/core-prod/maturity-radar").json()
     assert len(mr["dimensions"]) == 6 and mr["overall_score"] >= 85.0
 
-    # OpenAPI endpoint count now >= 133!
+    # v77.0 Regulator On-Site Inspection Q&A Handbook .docx & 134+ OpenAPI!
+    qa_doc = client.get("/api/core-prod/audit-qa-handbook.docx")
+    assert qa_doc.status_code == 200 and qa_doc.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 134!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 133
+    assert len(openapi["paths"]) >= 134

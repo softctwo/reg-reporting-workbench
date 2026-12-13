@@ -1654,4 +1654,14 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_maturity_radar() -> Dict[str, Any]:
         return core_prod.compute_delivery_maturity_radar()
 
+    @r.get("/core-prod/audit-qa-handbook.docx")
+    def cp_export_audit_qa_docx() -> Response:
+        payload = core_prod.export_audit_qa_handbook_docx()
+        audit.record("10_delivery_doc_writer", "EXPORT_AUDIT_QA_HANDBOOK", "RegPilot_Audit_QA_Handbook.docx", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Audit_QA_Handbook.docx"'},
+        )
+
     return r
