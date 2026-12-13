@@ -1,17 +1,26 @@
 let currentProjectId = 'default';
 let currentRole = 'PMO';
+let currentAuthToken = '';
 
 export function setApiWorkspaceContext(projectId: string, role: string) {
   currentProjectId = projectId || 'default';
   currentRole = role || 'PMO';
 }
 
+export function setApiAuthToken(token: string) {
+  currentAuthToken = token || '';
+}
+
 function buildContextHeaders(extra?: Record<string, string>): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     'X-RegPilot-Project-Id': currentProjectId,
     'X-RegPilot-Role': currentRole,
     ...(extra || {}),
   };
+  if (currentAuthToken) {
+    headers['Authorization'] = `Bearer ${currentAuthToken}`;
+  }
+  return headers;
 }
 
 export async function apiGet<T>(path: string): Promise<T> {

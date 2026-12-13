@@ -461,7 +461,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v100.0 GA · 168+ API 商业银行监管旗舰正式版
+              SDD v105.0 · 178+ API RegPilot 2.0 战役一
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">

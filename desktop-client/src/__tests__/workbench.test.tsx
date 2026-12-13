@@ -10,9 +10,10 @@ import { AsrWorkbenchPanel } from '../views/core-prod/AsrWorkbenchPanel';
 import { TopStatusBanners } from '../views/core-prod/TopStatusBanners';
 import { ProductionSuiteDrawer } from '../views/core-prod/ProductionSuiteDrawer';
 import { BranchPortalView } from '../views/BranchPortalView';
+import { AuthAndJobsModal } from '../components/AuthAndJobsModal';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v100.0 GA badge, project isolation & RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v105.0 badge, project isolation & RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     const onChangeProject = vi.fn();
@@ -37,7 +38,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v100.0 GA/)).toBeTruthy();
+    expect(screen.getByText(/SDD v105.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -265,5 +266,22 @@ describe('RegPilot Desktop Workbench Components', () => {
     expect(screen.getByText(/RegPilot 分行独立补录门户/)).toBeTruthy();
     expect(screen.getByText(/确认提交补录明细至总行台账/)).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it('renders AuthAndJobsModal for JWT login and async jobs/backup center (v105)', () => {
+    render(
+      <AuthAndJobsModal
+        open={true}
+        onClose={vi.fn()}
+        authUser={null}
+        onLoginSuccess={vi.fn()}
+        onLogout={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/金融等保认证 & 异步运维中心/)).toBeTruthy();
+    expect(screen.getByText(/签发 HS256 JWT 并登录/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/异步任务队列 & 热备恢复/));
+    expect(screen.getByText(/创建 SQLite 热备快照/)).toBeTruthy();
+    expect(screen.getByText(/导出 SHA-256 审计 CSV/)).toBeTruthy();
   });
 });

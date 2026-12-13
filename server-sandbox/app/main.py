@@ -11,7 +11,10 @@ from app.core.workspace_context import ACTIVE_PROJECT_ID, ACTIVE_ROLE, check_rba
 from app.agents.workflow_dag import PolicyToDeployDagEngine
 from app.api.routes import register_routes
 from app.core.audit import AuditLedger
+from app.core.auth_jwt import BankingAuthManager
+from app.core.backup_ops import BackupAndAuditOps
 from app.core.hitl import HitlGateManager
+from app.core.job_queue import AsyncJobQueue
 from app.core.llm_engine import DualModeLlmEngine
 from app.core.project_tickets import ProjectTicketManager
 from app.core.spec_loader import SpecRegistry
@@ -108,6 +111,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     asr_opt = BankingAsrOptimizer(warehouse, state_store)
     ai_intelligence = AiIntelligenceEngine(llm, asr_opt, core_prod, delivery_collab, state_store)
     prod_bridge = ProductionBridgeEngine(warehouse, state_store, core_prod)
+    auth_mgr = BankingAuthManager()
+    job_queue = AsyncJobQueue(max_workers=4)
+    backup_ops = BackupAndAuditOps(state_store, audit)
 
     audit.record(
         actor="system",
@@ -134,6 +140,16 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     async def workspace_and_rbac_middleware(request: Request, call_next):
         project_id = (request.headers.get("X-RegPilot-Project-Id") or "default").strip() or "default"
         role = (request.headers.get("X-RegPilot-Role") or "PMO").strip().upper() or "PMO"
+        auth_header = request.headers.get("Authorization") or ""
+        if auth_header.lower().startswith("bearer "):
+            raw_token = auth_header[7:].strip()
+            try:
+                claims = auth_mgr.verify_jwt(raw_token)
+                role = str(claims.get("role", "PMO")).upper()
+            except ValueError as exc:
+                audit.record("anonymous", "JWT_INVALID", request.url.path, "UNAUTHORIZED", {"error": str(exc)})
+                return JSONResponse(status_code=401, content={"detail": f"认证失败：{exc}"})
+
         denied_reason = check_rbac_access(role, request.method, request.url.path)
         if denied_reason:
             audit.record(role, "RBAC_DENIED", request.url.path, "FORBIDDEN", {"project_id": project_id, "reason": denied_reason})
@@ -191,6 +207,9 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "asr_opt": asr_opt,
                 "ai_intelligence": ai_intelligence,
                 "prod_bridge": prod_bridge,
+                "auth_mgr": auth_mgr,
+                "job_queue": job_queue,
+                "backup_ops": backup_ops,
             }
         )
     )

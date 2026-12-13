@@ -1,4 +1,4 @@
-import { BarChart3, FileCode2, Cpu, PanelRightClose, PanelRightOpen, UserCheck, FileDown, Search, RotateCcw } from 'lucide-react';
+import { BarChart3, FileCode2, Cpu, PanelRightClose, PanelRightOpen, UserCheck, FileDown, Search, RotateCcw, ShieldCheck } from 'lucide-react';
 import type { HealthStatus } from '../types';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   onOpenLlmSettings: () => void;
   onOpenCommandPalette?: () => void;
   onResetSandbox?: () => void;
+  onOpenAuthJobs?: () => void;
+  authUsername?: string;
 }
 
 export function TopBar({
@@ -29,6 +31,8 @@ export function TopBar({
   onOpenLlmSettings,
   onOpenCommandPalette,
   onResetSandbox,
+  onOpenAuthJobs,
+  authUsername,
 }: Props) {
   return (
     <header className="h-13 bg-white text-slate-800 border-b border-slate-200 px-4 flex items-center justify-between select-none shrink-0">
@@ -42,7 +46,7 @@ export function TopBar({
         <span className="text-slate-300">|</span>
         <span className="text-sm font-medium text-slate-700">监管报送项目工作台</span>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-600 text-white font-semibold">
-          SDD v100.0 GA
+          SDD v105.0
         </span>
         <div className="hidden lg:flex items-center gap-1.5 ml-2 text-xs text-slate-500">
           <span>项目空间：</span>
@@ -127,6 +131,15 @@ export function TopBar({
           <FileDown className="w-3.5 h-3.5 text-emerald-600" />
           <span>审计报告</span>
         </a>
+
+        <button
+          onClick={onOpenAuthJobs}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-medium transition cursor-pointer"
+          title="金融等保 JWT 登录、异步任务队列与 SQLite 热备中心 (v101-v105)"
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{authUsername ? `JWT:${authUsername}` : '等保/任务'}</span>
+        </button>
 
         <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 border border-slate-200">
           <UserCheck className="w-3.5 h-3.5 text-blue-600" />

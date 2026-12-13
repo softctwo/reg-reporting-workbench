@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPost, setApiWorkspaceContext, streamSse } from './api/client';
+import { apiGet, apiPost, setApiAuthToken, setApiWorkspaceContext, streamSse } from './api/client';
 import type { AgentSpec, CopilotEvent, HealthStatus, HitlRequest, ModuleId } from './types';
 import { TopBar } from './components/TopBar';
 import { SidebarNav } from './components/SidebarNav';
@@ -7,6 +7,7 @@ import { CopilotPanel } from './components/CopilotPanel';
 import { SpecBrowserModal } from './components/SpecBrowserModal';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { CommandPalette } from './components/CommandPalette';
+import { AuthAndJobsModal } from './components/AuthAndJobsModal';
 import { OverviewView } from './views/OverviewView';
 import { DeliveryBatchView } from './views/DeliveryBatchView';
 import { WorkflowDagView } from './views/WorkflowDagView';
@@ -45,6 +46,8 @@ export default function App() {
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [llmModalOpen, setLlmModalOpen] = useState(false);
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [authJobsOpen, setAuthJobsOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<{ username: string; role: string; display_name: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [attributionIssueKey, setAttributionIssueKey] = useState('LN20260009');
   const [activeRole, setActiveRole] = useState('PMO');
@@ -220,6 +223,8 @@ export default function App() {
         onOpenLlmSettings={() => setLlmModalOpen(true)}
         onOpenCommandPalette={() => setCmdPaletteOpen(true)}
         onResetSandbox={handleResetSandbox}
+        onOpenAuthJobs={() => setAuthJobsOpen(true)}
+        authUsername={authUser?.username}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -336,6 +341,20 @@ export default function App() {
         onNavigate={setActiveModule}
         onRunAgent={handleRunAgent}
         onResetSandbox={handleResetSandbox}
+      />
+      <AuthAndJobsModal
+        open={authJobsOpen}
+        onClose={() => setAuthJobsOpen(false)}
+        authUser={authUser}
+        onLoginSuccess={(token, user) => {
+          setApiAuthToken(token);
+          setAuthUser(user);
+          setActiveRole(user.role);
+        }}
+        onLogout={() => {
+          setApiAuthToken('');
+          setAuthUser(null);
+        }}
       />
     </div>
   );

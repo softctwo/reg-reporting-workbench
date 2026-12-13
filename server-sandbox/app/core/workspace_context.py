@@ -63,4 +63,6 @@ def check_rbac_access(role: str, method: str, path: str) -> Optional[str]:
         return f"RBAC 拦截：当前角色 {norm_role} 无权执行补录台账风控签批，需切换为 PMO 或 BANK_APPROVER。"
     if path.endswith("/sandbox/reset") and not policy["can_reset_sandbox"]:
         return f"RBAC 拦截：当前角色 {norm_role} 无权重置沙箱演示数据，仅 PMO 允许执行。"
+    if "/ops/restore/" in path and not policy["can_reset_sandbox"]:
+        return f"RBAC 拦截：当前角色 {norm_role} 无权执行数据库快照回滚，仅 PMO 允许执行。"
     return None

@@ -1150,4 +1150,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     from app.api.routers.phase3_router import build_phase3_router
     r.include_router(build_phase3_router(ctx))
 
+    # --- v101.0 ~ v105.0: Battle 1 JWT Auth, Async Job Queue, SQLite Backup/Restore & Audit Export ---
+    from app.api.routers.v2_security_ops_router import build_v2_security_ops_router
+    r.include_router(build_v2_security_ops_router(ctx))
+
     return r
