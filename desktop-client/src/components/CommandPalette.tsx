@@ -91,6 +91,26 @@ export function CommandPalette({
           onClose();
         },
       },
+      {
+        id: 'ops-download-6docs',
+        label: '下载 6 合 1 核心实施文档打包 (.zip)',
+        category: '快捷运维',
+        hint: '/api/core-prod/docs/bundle.zip',
+        action: () => {
+          window.open('/api/core-prod/docs/bundle.zip', '_blank');
+          onClose();
+        },
+      },
+      {
+        id: 'ops-download-golive',
+        label: '下载《投产上线总评与移交档案.docx》',
+        category: '快捷运维',
+        hint: '/api/core-prod/go-live-dossier.docx',
+        action: () => {
+          window.open('/api/core-prod/go-live-dossier.docx', '_blank');
+          onClose();
+        },
+      },
     ];
     const q = query.trim().toLowerCase();
     if (!q) return list;
@@ -168,7 +188,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
           <span>快捷键：Cmd+K / Ctrl+K 打开 · ESC 关闭</span>
-          <span>RegPilot SDD v64.0</span>
+          <span>RegPilot SDD v65.0</span>
         </div>
       </div>
     </div>

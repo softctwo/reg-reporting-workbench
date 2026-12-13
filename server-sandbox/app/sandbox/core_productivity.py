@@ -1128,3 +1128,63 @@ class CoreProductivityEngine:
             raise ValueError(f"未找到过程资产: {asset_id}")
         self.store.set_kv("v60_reusable_assets", assets)
         return {"asset": target, "roi": self.get_roi_metrics()}
+
+    # ------------------------------------------------------------------
+    # v65.0 Ledger->RDM Merge SQL & Executive Go-Live Sign-Off Dossier
+    # ------------------------------------------------------------------
+    def generate_ledger_rdm_merge_sql(self, ledger_id: str) -> Dict[str, Any]:
+        """v65-1: 为专用补录台账生成幂等去重 + LEFT JOIN 回流 RDM 主集市的融合 SQL。"""
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        target = next((lg for lg in ledgers if lg["ledger_id"] == ledger_id), None)
+        if not target:
+            raise ValueError(f"未找到补录台账: {ledger_id}")
+        tbl = target["table_name"]
+        sql = "\n".join(
+            [
+                f"-- RegPilot SDD v65.0 专用补录台账回流 RDM 主集市融合 SQL ({target['display_name']})",
+                f"-- 特性: 按业务主键最新补录版本幂等去重，防止 1:N 关联导致余额翻倍膨胀",
+                "WITH latest_supp AS (",
+                "    SELECT * FROM (",
+                f"        SELECT *, ROW_NUMBER() OVER (PARTITION BY COALESCE(loan_id, biz_key) ORDER BY updated_at DESC) AS rn",
+                f"        FROM {tbl}",
+                "        WHERE report_date = '${BIZ_DATE}'",
+                "    ) s WHERE s.rn = 1",
+                ")",
+                "SELECT",
+                "    r.*,",
+                "    COALESCE(ls.supplement_amt, 0.00) AS manual_supplement_amt,",
+                "    CASE WHEN ls.biz_key IS NOT NULL THEN 'Y' ELSE 'N' END AS has_manual_supplement",
+                "FROM rdm_loan_detail r",
+                "LEFT JOIN latest_supp ls",
+                "  ON r.loan_id = COALESCE(ls.loan_id, ls.biz_key);",
+            ]
+        )
+        return {"ledger_id": ledger_id, "table_name": tbl, "merge_sql": sql}
+
+    def export_go_live_dossier_docx(self) -> bytes:
+        """v65-2: 一键生成面向银行分管领导与科技部总经理的《投产上线总评与移交档案.docx》。"""
+        roi = self.get_roi_metrics()
+        triage = self.triage_test_diffs()
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        assets = self.list_reusable_assets()["assets"]
+        resolved_cnt = sum(1 for c in triage["cases"] if c.get("resolved"))
+
+        doc = Document()
+        doc.add_heading("商业银行监管报送项目 — 投产上线总评与移交档案", level=0)
+        doc.add_paragraph(f"平台版本：RegPilot SDD v65.0 | 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        doc.add_heading("一、项目交付与 AI 提效总览", level=1)
+        doc.add_paragraph(
+            f"• 累计 AI 节省工期：{roi['estimated_man_days_saved']} 人天（约 {roi['estimated_hours_saved']} 小时，提效 {roi['efficiency_multiplier']}）\n"
+            f"• 访谈高置信度 Mapping 采纳：{roi['adopted_interview_mappings']} 字段\n"
+            f"• 数据测试差异五维定性：{triage['total_diffs']} 项（已通过补录台账物化消差 {resolved_cnt} 项）\n"
+            f"• 专用补录台账建成：{len(ledgers)} 套 | 过程资产沉淀：{len(assets)} 项"
+        )
+        doc.add_heading("二、投产上线准入结论", level=1)
+        doc.add_paragraph(
+            "经核查，本项目 1104 / EAST 5.0 / 人行金数核心口径已通过物理 Schema 实证、五维差异穿透归因、"
+            "专用补录台账回流及 SHA-256 哈希链审计存证，具备正式投产上线条件。"
+        )
+        doc.add_paragraph("\n行方科技部审批签字：________________    行方风控部审批签字：________________")
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()

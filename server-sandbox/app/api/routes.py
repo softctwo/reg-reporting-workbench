@@ -1534,4 +1534,23 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
 
+    # --- v65.0: Ledger RDM Merge SQL & Executive Go-Live Dossier ---
+
+    @r.get("/core-prod/ledgers/{ledger_id}/rdm-merge.sql")
+    def cp_ledger_rdm_merge_sql(ledger_id: str) -> Dict[str, Any]:
+        try:
+            return core_prod.generate_ledger_rdm_merge_sql(ledger_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/go-live-dossier.docx")
+    def cp_export_go_live_dossier() -> Response:
+        payload = core_prod.export_go_live_dossier_docx()
+        audit.record("10_delivery_doc_writer", "EXPORT_GOLIVE_DOSSIER", "RegPilot_GoLive_Dossier.docx", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_GoLive_Dossier.docx"'},
+        )
+
     return r

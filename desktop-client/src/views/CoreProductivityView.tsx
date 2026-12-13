@@ -47,6 +47,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   const [weeklyBrief, setWeeklyBrief] = useState<any>(null);
   const [autopilotRes, setAutopilotRes] = useState<any>(null);
   const [autopilotRunning, setAutopilotRunning] = useState(false);
+  const [mergeSqlMap, setMergeSqlMap] = useState<Record<string, string>>({});
 
   // Pillar 2: Policy -> DQ Rules & Governance
   const [policyText, setPolicyText] = useState(
@@ -181,6 +182,11 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
     await loadAssets();
   };
 
+  const handleLoadMergeSql = async (ledgerId: string) => {
+    const res = await apiGet<{ merge_sql: string }>(`/api/core-prod/ledgers/${ledgerId}/rdm-merge.sql`);
+    setMergeSqlMap((prev) => ({ ...prev, [ledgerId]: res.merge_sql }));
+  };
+
   const handleMaterializeLedger = async (ledgerId: string) => {
     const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/materialize`, {});
     setMaterializeMsg(
@@ -276,7 +282,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v64.0 全链路自治版
+              SDD v65.0 投产总控版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -708,7 +714,13 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                         onClick={() => handleMaterializeLedger(lg.ledger_id)}
                         className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer"
                       >
-                        物化入库并实时复测消差 (v61)
+                        物化入库并实时复测消差
+                      </button>
+                      <button
+                        onClick={() => handleLoadMergeSql(lg.ledger_id)}
+                        className="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-medium cursor-pointer"
+                      >
+                        生成 RDM 回流融合 SQL (v65)
                       </button>
                       <a
                         href={`/api/core-prod/ledgers/${lg.ledger_id}/template.xlsx`}
@@ -740,6 +752,14 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                   <pre className="text-[11px] font-mono bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto">
                     {lg.ddl_sql}
                   </pre>
+                  {mergeSqlMap[lg.ledger_id] && (
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold text-indigo-700">RDM 集市幂等去重融合 SQL：</div>
+                      <pre className="text-[11px] font-mono bg-slate-900 text-sky-300 p-2.5 rounded-lg overflow-x-auto">
+                        {mergeSqlMap[lg.ledger_id]}
+                      </pre>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <span className="text-slate-500">在线补录一条测试记录：</span>
                     <input
@@ -844,13 +864,20 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 自动提取沙箱中最新的访谈 Mapping、发文治理结果、五维差异定性与补录台账 DDL，直接生成标准 `.docx` 交付文档。
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleLoadWeeklyBrief}
                 className="px-3 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-medium cursor-pointer"
               >
-                生成一页纸周报速报 (v63)
+                生成一页纸周报速报
               </button>
+              <a
+                href="/api/core-prod/go-live-dossier.docx"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>投产上线总评档案 (.docx)</span>
+              </a>
               <a
                 href="/api/core-prod/docs/bundle.zip"
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-2xs"

@@ -162,6 +162,13 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     reused = client.post("/api/core-prod/assets/AST-001/reuse").json()
     assert reused["asset"]["reuse_count"] >= 7
 
-    # OpenAPI endpoint count now >= 115!
+    # v65.0 Ledger RDM Merge SQL & Executive Go-Live Dossier
+    msql = client.get("/api/core-prod/ledgers/LDG-001/rdm-merge.sql").json()
+    assert "ROW_NUMBER()" in msql["merge_sql"] and "rdm_loan_detail" in msql["merge_sql"]
+
+    dossier = client.get("/api/core-prod/go-live-dossier.docx")
+    assert dossier.status_code == 200 and dossier.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 117!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 115
+    assert len(openapi["paths"]) >= 117
