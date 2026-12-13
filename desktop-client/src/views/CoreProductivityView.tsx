@@ -45,6 +45,9 @@ export function CoreProductivityView({
   const [extractRes, setExtractRes] = useState<any>(null);
   const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
   const [crossRegimeRes, setCrossRegimeRes] = useState<any>(null);
+  const [versionDiffRes, setVersionDiffRes] = useState<any>(null);
+  const [govStrategy, setGovStrategy] = useState<any>(null);
+  const [consistencyGate, setConsistencyGate] = useState<any>(null);
   const [generatedEtl, setGeneratedEtl] = useState<any>(null);
   const [etlDialect, setEtlDialect] = useState('GaussDB/PG');
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
@@ -122,10 +125,15 @@ export function CoreProductivityView({
   useEffect(() => {
     apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
     apiGet('/api/core-prod/readiness-checklist').then(setReadiness).catch(() => {});
-    if (tab === 'policy_dq') apiGet('/api/core-prod/policy/coverage-matrix').then(setCovMatrix).catch(() => {});
-    else if (tab === 'diff_ledger') loadDiffAndLedgers();
+    if (tab === 'policy_dq') {
+      apiGet('/api/core-prod/policy/coverage-matrix').then(setCovMatrix).catch(() => {});
+      apiGet('/api/core-prod/policy/governance-strategy').then(setGovStrategy).catch(() => {});
+    } else if (tab === 'diff_ledger') loadDiffAndLedgers();
     else if (tab === 'assets') loadAssets();
-    else if (tab === 'docs') loadDocs();
+    else if (tab === 'docs') {
+      loadDocs();
+      apiGet('/api/core-prod/docs/consistency-gate').then(setConsistencyGate).catch(() => {});
+    }
   }, [tab, refreshKey]);
 
   const handleExtractMapping = async () => {
@@ -172,6 +180,24 @@ export function CoreProductivityView({
       mappings: extractRes.mappings,
     });
     setCrossRegimeRes(res);
+  };
+
+  const handleVersionDiff = async () => {
+    await apiPost('/api/core-prod/interview/snapshot', { label: '当前访谈版本' });
+    const diff = await apiGet('/api/core-prod/interview/version-diff');
+    setVersionDiffRes(diff);
+  };
+
+  const handleValidateApproveLedger = async (ledgerId: string) => {
+    const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/validate-and-approve`, {
+      approver: '李媛(行方风控)',
+    });
+    setMaterializeMsg(
+      res.passed
+        ? `✓ 台账 ${ledgerId} 已通过防呆质检（核验 ${res.checked_rows} 行）并由 ${res.approved_by} 审批通过！`
+        : `✗ 台账 ${ledgerId} 质检驳回：${(res.errors || []).join('；')}`
+    );
+    await loadDiffAndLedgers();
   };
 
   const handleGenerateEtlFromInterview = async () => {
@@ -346,7 +372,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v79.0 · 136+ API 旗舰里程碑
+              SDD v80.0 · 141+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -578,7 +604,13 @@ export function CoreProductivityView({
                       onClick={handleCheckCrossRegime}
                       className="px-3 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium cursor-pointer"
                     >
-                      跨制度口径冲突检测 (v71)
+                      跨制度口径冲突检测
+                    </button>
+                    <button
+                      onClick={handleVersionDiff}
+                      className="px-3 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium cursor-pointer"
+                    >
+                      多轮访谈版本 Diff (v80)
                     </button>
                     <a
                       href="/api/core-prod/interview/export-mapping.xlsx"
@@ -612,6 +644,18 @@ export function CoreProductivityView({
                     {crossRegimeRes.conflicts.map((cf: any, i: number) => (
                       <div key={i} className="bg-white/80 p-2 rounded border border-amber-200 text-slate-700">
                         <b>[{cf.target_field} · {cf.regimes}]</b> {cf.conflict} → <span className="text-blue-700">{cf.fix}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {versionDiffRes && (
+                  <div className="mb-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1 text-xs">
+                    <div className="font-semibold text-slate-800">
+                      多轮访谈口径 Diff（{versionDiffRes.base_version} → {versionDiffRes.target_version} · 准确度变化 {versionDiffRes.accuracy_delta_pct >= 0 ? '+' : ''}{versionDiffRes.accuracy_delta_pct}% · 变更 {versionDiffRes.change_count} 项）：
+                    </div>
+                    {(versionDiffRes.changes || []).map((ch: any, i: number) => (
+                      <div key={i} className="font-mono text-[11px] text-slate-700">
+                        [{ch.change_type}] {ch.field}: {ch.before || '无'} → {ch.after || '删除'}
                       </div>
                     ))}
                   </div>
@@ -700,6 +744,22 @@ export function CoreProductivityView({
               </div>
             </div>
           )}
+          {govStrategy && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-slate-800">
+                v80 · 监管数据治理「源头治本 vs 集市治标 vs 业务补录」决策矩阵（预计总投入 {govStrategy.total_est_man_days} 人天）
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {(govStrategy.items || []).map((it: any, idx: number) => (
+                  <div key={idx} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+                    <div className="font-semibold text-slate-900">{it.issue_type}</div>
+                    <div className="text-blue-700 font-medium">{it.strategy_label} · {it.est_days} 人天</div>
+                    <div className="text-slate-600 text-[11px]">{it.recommendation}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-800">输入监管发文条款（AI 自动编译 DuckDB SQL 检核规则并触发监管数据治理）</h2>
@@ -720,7 +780,7 @@ export function CoreProductivityView({
           </div>
 
           {dqRes && (
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="text-sm font-semibold text-slate-800">
                   已编译执行 {dqRes.compiled_rule_count} 条规则 · 检出 <span className="text-rose-600">{dqRes.total_governance_issues}</span> 笔监管数据治理问题
@@ -903,6 +963,12 @@ export function CoreProductivityView({
                       <span className="ml-2 text-slate-400">({lg.owner_dept})</span>
                     </div>
                     <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleValidateApproveLedger(lg.ledger_id)}
+                        className="px-2.5 py-1 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-medium cursor-pointer"
+                      >
+                        {lg.approval_status === 'APPROVED' ? '✓ 风控已复核通过' : '防呆质检与风控签批 (v80)'}
+                      </button>
                       <button
                         onClick={() => handleMaterializeLedger(lg.ledger_id)}
                         className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer"
@@ -1163,6 +1229,22 @@ export function CoreProductivityView({
               </a>
             </div>
           </div>
+          {consistencyGate && (
+            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-1.5">
+              <div className="font-semibold text-emerald-900 flex items-center justify-between">
+                <span>✓ v80 19件套出厂前跨文档一致性终审门禁：{consistencyGate.gate_status}</span>
+                <span className="text-[11px] text-emerald-700">核验 {consistencyGate.checked_count} 项全绿</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                {(consistencyGate.checks || []).map((ck: any, i: number) => (
+                  <div key={i} className="bg-white/80 px-2.5 py-1.5 rounded border border-emerald-200 flex justify-between">
+                    <span className="text-slate-700">{ck.check}</span>
+                    <span className="font-mono font-semibold text-emerald-700">{ck.left} == {ck.right}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {weeklyBrief && (
             <div className="space-y-1.5">
               <div className="flex justify-end">

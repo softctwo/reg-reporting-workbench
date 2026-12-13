@@ -247,6 +247,21 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     ).json()
     assert boot["inherited_asset_count"] >= 4 and boot["estimated_headstart_man_days"] >= 14.0
 
-    # OpenAPI endpoint count now >= 136!
+    # v80.0 Architectural Review Improvements (141+ OpenAPI!)
+    s1 = client.post("/api/core-prod/interview/snapshot", json={"label": "V1初版访谈"}).json()
+    assert s1["total_snapshots"] >= 1
+    vdiff = client.get("/api/core-prod/interview/version-diff").json()
+    assert vdiff["base_version"] == "V1" and vdiff["change_count"] >= 1
+
+    gstrat = client.get("/api/core-prod/policy/governance-strategy").json()
+    assert gstrat["total_issues"] == 3 and gstrat["total_est_man_days"] > 0
+
+    lapp = client.post("/api/core-prod/ledgers/LDG-001/validate-and-approve", json={"approver": "李媛(行方风控)"}).json()
+    assert lapp["passed"] is True and lapp["approval_status"] == "APPROVED"
+
+    cgate = client.get("/api/core-prod/docs/consistency-gate").json()
+    assert cgate["gate_status"] == "GREEN_PASS" and cgate["checked_count"] == 4
+
+    # OpenAPI endpoint count now >= 141!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 136
+    assert len(openapi["paths"]) >= 141

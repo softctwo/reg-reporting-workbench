@@ -269,6 +269,14 @@ class BootstrapBankBody(BaseModel):
     regimes: Optional[List[str]] = None
 
 
+class InterviewSnapshotBody(BaseModel):
+    label: str = ""
+
+
+class ApproveLedgerBody(BaseModel):
+    approver: str = "李媛(行方风控)"
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1679,5 +1687,32 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
         res = core_prod.bootstrap_new_bank_project(body.bank_name, body.bank_type, body.regimes)
         audit.record("desktop-user", "BOOTSTRAP_NEW_BANK", body.bank_name, "SUCCESS", {"inherited": res["inherited_asset_count"]})
         return res
+
+    # --- v80.0: Multi-Round Mapping Diff, Governance Strategy, Ledger QA Approval & Doc Consistency Gate ---
+
+    @r.post("/core-prod/interview/snapshot")
+    def cp_interview_snapshot(body: InterviewSnapshotBody) -> Dict[str, Any]:
+        return core_prod.save_interview_mapping_snapshot(label=body.label)
+
+    @r.get("/core-prod/interview/version-diff")
+    def cp_interview_version_diff() -> Dict[str, Any]:
+        return core_prod.diff_interview_mapping_versions()
+
+    @r.get("/core-prod/policy/governance-strategy")
+    def cp_policy_governance_strategy() -> Dict[str, Any]:
+        return core_prod.analyze_governance_strategy()
+
+    @r.post("/core-prod/ledgers/{ledger_id}/validate-and-approve")
+    def cp_validate_approve_ledger(ledger_id: str, body: ApproveLedgerBody) -> Dict[str, Any]:
+        try:
+            res = core_prod.validate_and_approve_ledger(ledger_id, approver=body.approver)
+            audit.record("desktop-user", "LEDGER_VALIDATE_APPROVE", ledger_id, res["approval_status"], {"checked": res["checked_rows"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/docs/consistency-gate")
+    def cp_docs_consistency_gate() -> Dict[str, Any]:
+        return core_prod.run_delivery_consistency_gate()
 
     return r
