@@ -216,6 +216,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     rst_lg = client.post(f"/api/core-prod/ledgers/{ldg_id}/reset").json()
     assert rst_lg["status"] == "reset_ok" and rst_lg["record_count"] == 0
 
-    # OpenAPI endpoint count now >= 129!
+    # v73.0 Executive Delivery Whitepaper Markdown & 130+ OpenAPI milestone!
+    md_resp = client.get("/api/core-prod/executive-report.md")
+    assert md_resp.status_code == 200 and "六大监管制度自动化规则覆盖率" in md_resp.text
+
+    # OpenAPI endpoint count now >= 130!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 129
+    assert len(openapi["paths"]) >= 130

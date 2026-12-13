@@ -1628,4 +1628,13 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
 
+    @r.get("/core-prod/executive-report.md")
+    def cp_export_executive_md() -> Response:
+        md = core_prod.export_executive_report_md()
+        return Response(
+            content=md.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Executive_Delivery_Whitepaper.md"'},
+        )
+
     return r

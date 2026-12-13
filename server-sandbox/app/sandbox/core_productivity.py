@@ -1483,3 +1483,38 @@ class CoreProductivityEngine:
         self.wh.conn.execute(f"DROP TABLE IF EXISTS {target['table_name']}")
         self.store.set_kv("v60_manual_ledgers", ledgers)
         return {"ledger_id": ledger_id, "table_name": target["table_name"], "status": "reset_ok", "record_count": 0}
+
+    def export_executive_report_md(self) -> str:
+        """v73.0: 导出可直接发布至 Confluence / 飞书知识库的项目交付总览白皮书 (Markdown)。"""
+        roi = self.get_roi_metrics()
+        cov = self.get_regime_dq_coverage_matrix()
+        triage = self.triage_test_diffs()
+        ast = self.get_asset_reuse_stats()
+        lines = [
+            "# RegPilot · 商业银行监管报送项目实施交付白皮书 (SDD v73.0)",
+            f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | AI 累计节省工期：**{roi['estimated_man_days_saved']} 人天**（提效 **{roi['efficiency_multiplier']}**）",
+            "",
+            "## 一、六大监管制度自动化规则覆盖率",
+            "| 监管制度 | 规则总数 | 自动化数 | 当前达标率 | 高危残余 |",
+            "| :--- | ---: | ---: | ---: | ---: |",
+        ]
+        for rg in cov["regimes"]:
+            lines.append(f"| {rg['regime']} | {rg['total_rules']} | {rg['automated']} | {rg['pass_rate_pct']}% | {rg['high_issues']} |")
+        lines.extend(
+            [
+                "",
+                "## 二、数据测试差异五维定性穿透清单",
+                "| 差异编号 | 报表/指标 | 差异额 | 五维根因定性 | 处置建议 |",
+                "| :--- | :--- | ---: | :--- | :--- |",
+            ]
+        )
+        for c in triage["cases"]:
+            lines.append(f"| {c['diff_id']} | {c['report']} ({c['metric_or_key']}) | {c['diff_amt']:,.2f} | {c['root_cause_label']} | {c['recommended_action']} |")
+        lines.extend(
+            [
+                "",
+                "## 三、过程资产沉淀与复用成果",
+                f"- 累计沉淀可复用过程资产：**{ast['total_assets']} 项**，跨项目复用总次数：**{ast['total_reuse_hits']} 次**。",
+            ]
+        )
+        return "\n".join(lines)

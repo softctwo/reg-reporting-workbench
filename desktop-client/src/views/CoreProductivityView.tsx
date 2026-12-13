@@ -321,7 +321,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v72.0 · 129+ API 全制度覆盖版
+              SDD v73.0 · 130+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1032,6 +1032,12 @@ export function CoreProductivityView({
               >
                 <FileDown className="w-3.5 h-3.5" />
                 <span>投产上线总评档案 (.docx)</span>
+              </a>
+              <a
+                href="/api/core-prod/executive-report.md"
+                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium"
+              >
+                导出知识库白皮书 (.md)
               </a>
               <a
                 href="/api/core-prod/snapshot/export.json"
