@@ -1507,4 +1507,31 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_weekly_brief() -> Dict[str, Any]:
         return core_prod.generate_weekly_executive_brief()
 
+    # --- v64.0: Auto-Pilot End-to-End Run, Clarification .docx & Asset Reuse ---
+
+    @r.post("/core-prod/autopilot/run")
+    def cp_autopilot_run() -> Dict[str, Any]:
+        res = core_prod.run_autopilot_pipeline()
+        audit.record("master-autopilot", "AUTOPILOT_5_PILLAR_RUN", "End-to-End Pipeline", "COMPLETED", {"steps": len(res["steps"])})
+        return res
+
+    @r.get("/core-prod/interview/clarification-list.docx")
+    def cp_export_clarification_docx() -> Response:
+        payload = core_prod.export_clarification_list_docx()
+        audit.record("02_metadata_analyst", "EXPORT_CLARIFICATION_DOCX", "RegPilot_Mapping_Clarification_List.docx", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Mapping_Clarification_List.docx"'},
+        )
+
+    @r.post("/core-prod/assets/{asset_id}/reuse")
+    def cp_reuse_asset(asset_id: str) -> Dict[str, Any]:
+        try:
+            res = core_prod.mark_asset_reused(asset_id)
+            audit.record("desktop-user", "REUSE_PROCESS_ASSET", asset_id, "SUCCESS", {"reuse_count": res["asset"]["reuse_count"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     return r

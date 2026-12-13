@@ -1041,3 +1041,90 @@ class CoreProductivityEngine:
             "markdown": md,
             "roi": roi,
         }
+
+    # ------------------------------------------------------------------
+    # v64.0 Auto-Pilot End-to-End Run, Clarification .docx & Asset Reuse
+    # ------------------------------------------------------------------
+    def run_autopilot_pipeline(self) -> Dict[str, Any]:
+        """v64-1: 一键自治跑通五大核心生产力引擎全链路。"""
+        # Step 1: Interview -> IT-Mapping -> Schema Verify -> ETL SQL
+        ext = self.extract_mapping_from_interview(
+            "借据余额从 ods_core_loan 的 principal_bal 映射到 dkye\n"
+            "行业分类码大概取自 ods_cust_cif 的 ind_cd，不确定是否已按 GB/T 4754 清洗\n"
+            "欠息金额将表内外欠息合计映射到 qxje\n"
+            "绿色金融子分类标识目前在绿色金融部手工 Excel 台账中维护",
+            target_table="rpt_east5_xdjj",
+            department="公司金融部/科技部",
+        )
+        ver = self.verify_interview_mappings_against_schema(ext["mappings"])
+        etl = self.generate_etl_from_interview_mappings(ext["mappings"], "rpt_east5_xdjj", "GaussDB/PG")
+
+        # Step 2: Policy -> DQ Rules -> Dispatch
+        dq = self.compile_policy_to_dq_rules(
+            "EAST 5.0 行业分类码必填且须符合GB/T 4754；逾期超90天贷款须划入不良；表内外欠息须完整合并。",
+            regime="EAST 5.0 / 1104",
+        )
+        gov_disp = self.dispatch_governance_tickets(dq["rules"])
+
+        # Step 3: 5-Way Diff Triage -> Materialize LDG-001 -> Zero Diff
+        mat = self.materialize_ledger_and_retest("LDG-001")
+        diff_disp = self.dispatch_diff_remediation_tickets()
+
+        # Step 4: Harvest Process Assets
+        harv = self.harvest_current_project_assets()
+
+        # Step 5: Weekly Brief & ROI
+        brief = self.generate_weekly_executive_brief()
+
+        return {
+            "status": "AUTOPILOT_COMPLETED",
+            "completed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "steps": [
+                {"step": 1, "name": "访谈抽取 Mapping + Schema 探活 + ETL 直出", "summary": f"抽取 {ext['extracted_count']} 字段，准确度 {ext['accuracy_score_pct']}%，生成 {etl['dialect']} ETL"},
+                {"step": 2, "name": "监管发文编译 SQL 规则 + 治理派单", "summary": f"编译 {dq['compiled_rule_count']} 条规则，检出 {dq['total_governance_issues']} 笔问题，派单 {gov_disp['dispatched_count']} 条"},
+                {"step": 3, "name": "五维差异定性 + 补录台账物化消差", "summary": f"物化 {mat['materialized_table']}，DIFF-5W-04 剩余差异 ¥{mat['remaining_diff']}，分流派单 {diff_disp['dispatched_count']} 条"},
+                {"step": 4, "name": "项目过程资产自动沉淀", "summary": f"新沉淀 {harv['harvested_count']} 项资产，复用库累计 {harv['total_assets']} 项"},
+                {"step": 5, "name": "交付文档与一页纸周报就绪", "summary": f"累计节省 {brief['roi']['estimated_man_days_saved']} 人天（{brief['roi']['efficiency_multiplier']} 提效）"},
+            ],
+            "schema_verified_count": ver["verified_in_db"],
+            "roi": brief["roi"],
+        }
+
+    def export_clarification_list_docx(self) -> bytes:
+        """v64-2: 导出《业务口径二次澄清确认单.docx》发给行方业务部签字确认。"""
+        data = self.store.get_kv("v60_last_interview_mapping", None)
+        if not data:
+            data = self.extract_mapping_from_interview(
+                "行业分类码大概取自 ods_cust_cif，不确定是否按 GB/T 4754 清洗\n绿色金融标识目前在手工 Excel 台账中维护"
+            )
+        doc = Document()
+        doc.add_heading("监管报送 IT-Mapping 业务口径二次澄清确认单", level=0)
+        doc.add_paragraph(
+            f"目标表：{data.get('target_table','rpt_east5_xdjj')} | 访谈部门：{data.get('department','业务/科技部')} | "
+            f"当前 Mapping 准确度：{data.get('accuracy_score_pct', 0)}%"
+        )
+        doc.add_heading("待澄清高风险口径清单", level=1)
+        qs = data.get("clarification_questions", [])
+        if not qs:
+            doc.add_paragraph("当前抽取的所有字段口径均已明确，无待澄清项。")
+        else:
+            for idx, q in enumerate(qs, start=1):
+                doc.add_paragraph(f"{idx}. 涉及字段：{q['field']}（归属：{q['department']}）\n   澄清问题：{q['question']}\n   行方确认回复：____________________________")
+        doc.add_paragraph(f"\n行方业务部门确认签字：________________    日期：{datetime.now().strftime('%Y年%m月%d日')}")
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()
+
+    def mark_asset_reused(self, asset_id: str) -> Dict[str, Any]:
+        """v64-3: 将过程资产一键应用到当前项目，复用次数 +1。"""
+        assets = self.list_reusable_assets()["assets"]
+        target = None
+        for a in assets:
+            if a["asset_id"] == asset_id:
+                a["reuse_count"] = int(a.get("reuse_count", 0)) + 1
+                target = a
+                break
+        if not target:
+            raise ValueError(f"未找到过程资产: {asset_id}")
+        self.store.set_kv("v60_reusable_assets", assets)
+        return {"asset": target, "roi": self.get_roi_metrics()}

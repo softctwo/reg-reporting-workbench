@@ -45,6 +45,8 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   const [materializeMsg, setMaterializeMsg] = useState('');
   const [remediationMsg, setRemediationMsg] = useState('');
   const [weeklyBrief, setWeeklyBrief] = useState<any>(null);
+  const [autopilotRes, setAutopilotRes] = useState<any>(null);
+  const [autopilotRunning, setAutopilotRunning] = useState(false);
 
   // Pillar 2: Policy -> DQ Rules & Governance
   const [policyText, setPolicyText] = useState(
@@ -159,6 +161,26 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
     setWeeklyBrief(res);
   };
 
+  const handleRunAutopilot = async () => {
+    setAutopilotRunning(true);
+    try {
+      const res = await apiPost<any>('/api/core-prod/autopilot/run', {});
+      setAutopilotRes(res);
+      if (res.roi) setRoi(res.roi);
+      if (tab === 'diff_ledger') await loadDiffAndLedgers();
+      else if (tab === 'assets') await loadAssets();
+    } finally {
+      setAutopilotRunning(false);
+    }
+  };
+
+  const handleReuseAsset = async (assetId: string) => {
+    const res = await apiPost<any>(`/api/core-prod/assets/${assetId}/reuse`, {});
+    if (res.roi) setRoi(res.roi);
+    setHarvestMsg(`已将资产 ${assetId} 应用至当前项目，累计复用 ${res.asset.reuse_count} 次！`);
+    await loadAssets();
+  };
+
   const handleMaterializeLedger = async (ledgerId: string) => {
     const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/materialize`, {});
     setMaterializeMsg(
@@ -249,17 +271,44 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto">
-      <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-            SDD v63.0 全链路智能协同版
-          </span>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
+              SDD v64.0 全链路自治版
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账物化消差 → 过程资产跨项目复用 → AI 交付文档工厂
+          </p>
         </div>
-        <p className="text-xs text-slate-500 mt-1">
-          直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账物化消差 → 过程资产跨项目复用 → AI 交付文档工厂
-        </p>
+        <button
+          onClick={handleRunAutopilot}
+          disabled={autopilotRunning}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-60"
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>{autopilotRunning ? '全链路自治运行中...' : '一键自治跑通五大引擎 (Auto-Pilot)'}</span>
+        </button>
       </div>
+
+      {autopilotRes && (
+        <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-indigo-900">
+            <span>✓ Auto-Pilot 五大核心引擎全链路自治演练已完成（{autopilotRes.completed_at}）</span>
+            <button onClick={() => setAutopilotRes(null)} className="text-indigo-500 hover:text-indigo-700 cursor-pointer">收起</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+            {(autopilotRes.steps || []).map((st: any) => (
+              <div key={st.step} className="bg-white rounded-lg p-2.5 border border-indigo-100 text-[11px]">
+                <div className="font-bold text-indigo-700">Step {st.step} · {st.name}</div>
+                <div className="text-slate-600 mt-1">{st.summary}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* v61 ROI Banner */}
       {roi && (
@@ -449,10 +498,19 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
 
               {extractRes.clarification_questions?.length > 0 && (
                 <div className="bg-amber-50/70 rounded-xl border border-amber-200 p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-amber-900 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    自动生成的《二次业务澄清追问清单》（提升 Mapping 准确度至 95%+）
-                  </h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-amber-900 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600" />
+                      自动生成的《二次业务澄清追问清单》（提升 Mapping 准确度至 95%+）
+                    </h3>
+                    <a
+                      href="/api/core-prod/interview/clarification-list.docx"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>导出澄清确认单 .docx</span>
+                    </a>
+                  </div>
                   {extractRes.clarification_questions.map((q: any, i: number) => (
                     <div key={i} className="text-xs text-amber-900 bg-white/80 p-2.5 rounded-lg border border-amber-200">
                       <b>[{q.field}]</b> {q.question}
@@ -762,6 +820,14 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 </div>
                 <div className="font-semibold text-slate-900">{a.title}</div>
                 <div className="text-slate-600">{a.summary}</div>
+                <div className="pt-1 flex justify-end">
+                  <button
+                    onClick={() => handleReuseAsset(a.asset_id)}
+                    className="px-2.5 py-1 rounded bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-medium cursor-pointer"
+                  >
+                    应用到当前项目 (+1 复用)
+                  </button>
+                </div>
               </div>
             ))}
           </div>

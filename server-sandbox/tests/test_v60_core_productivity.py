@@ -152,6 +152,16 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     brief = client.get("/api/core-prod/weekly-brief").json()
     assert "人天" in brief["markdown"]
 
-    # OpenAPI endpoint count now >= 112!
+    # v64.0 Auto-Pilot End-to-End Run, Clarification .docx & Asset Reuse
+    ap = client.post("/api/core-prod/autopilot/run").json()
+    assert ap["status"] == "AUTOPILOT_COMPLETED" and len(ap["steps"]) == 5
+
+    clar = client.get("/api/core-prod/interview/clarification-list.docx")
+    assert clar.status_code == 200 and clar.content[:4] == b"PK\x03\x04"
+
+    reused = client.post("/api/core-prod/assets/AST-001/reuse").json()
+    assert reused["asset"]["reuse_count"] >= 7
+
+    # OpenAPI endpoint count now >= 115!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 112
+    assert len(openapi["paths"]) >= 115
