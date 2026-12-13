@@ -291,6 +291,17 @@ class AsrCorrectBody(BaseModel):
     raw_transcript: str
 
 
+class AsrCustomRuleBody(BaseModel):
+    wrong: str
+    right: str
+    reason: str = "行方专属元数据词典"
+
+
+class AsrPipelineBody(BaseModel):
+    raw_transcript: str
+    target_table: str = "rpt_east5_xdjj"
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1773,5 +1784,52 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.get("/core-prod/asr/lora-kit")
     def cp_asr_lora_kit() -> Dict[str, Any]:
         return asr_opt.export_whisper_lora_kit()
+
+    # --- v83.0: Custom ASR Phonetic Rules, Offline LoRA .zip Bundle & E2E ASR->Mapping Pipeline ---
+
+    @r.get("/core-prod/asr/rules")
+    def cp_asr_list_rules() -> Dict[str, Any]:
+        return asr_opt.list_phonetic_rules()
+
+    @r.post("/core-prod/asr/rules")
+    def cp_asr_add_rule(body: AsrCustomRuleBody) -> Dict[str, Any]:
+        try:
+            res = asr_opt.add_custom_phonetic_rule(body.wrong, body.right, body.reason)
+            audit.record("desktop-user", "ADD_ASR_PHONETIC_RULE", f"{body.wrong}->{body.right}", "SUCCESS", {})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @r.get("/core-prod/asr/lora-kit.zip")
+    def cp_asr_lora_kit_zip() -> Response:
+        payload = asr_opt.export_whisper_lora_kit_zip()
+        audit.record("desktop-user", "EXPORT_ASR_LORA_ZIP", "RegPilot_Banking_ASR_LoRA_Kit.zip", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Banking_ASR_LoRA_Kit.zip"'},
+        )
+
+    @r.post("/core-prod/interview/asr-pipeline")
+    def cp_interview_asr_pipeline(body: AsrPipelineBody) -> Dict[str, Any]:
+        asr_res = asr_opt.correct_asr_transcript(body.raw_transcript)
+        parsed = core_prod.parse_speaker_transcript(asr_res["corrected_transcript"], target_table=body.target_table)
+        schema_verify = core_prod.verify_interview_mappings_against_schema(parsed.get("mappings", []))
+        audit.record(
+            "02_metadata_analyst",
+            "ASR_TO_MAPPING_PIPELINE",
+            body.target_table,
+            "SUCCESS",
+            {
+                "asr_fixes": asr_res["correction_count"],
+                "extracted": parsed["extracted_count"],
+                "verified": schema_verify["verified_in_db"],
+            },
+        )
+        return {
+            "asr_correction": asr_res,
+            "mapping_extraction": parsed,
+            "schema_verification": schema_verify,
+        }
 
     return r

@@ -45,6 +45,9 @@ export function CoreProductivityView({
   const [extractRes, setExtractRes] = useState<any>(null);
   const [asrCorrectRes, setAsrCorrectRes] = useState<any>(null);
   const [asrKit, setAsrKit] = useState<any>(null);
+  const [customWrong, setCustomWrong] = useState('');
+  const [customRight, setCustomRight] = useState('');
+  const [customRuleMsg, setCustomRuleMsg] = useState('');
   const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
   const [crossRegimeRes, setCrossRegimeRes] = useState<any>(null);
   const [versionDiffRes, setVersionDiffRes] = useState<any>(null);
@@ -230,6 +233,31 @@ export function CoreProductivityView({
     setAsrKit({ hotwords, loraKit });
   };
 
+  const handleRunAsrPipeline = async () => {
+    const res = await apiPost<any>('/api/core-prod/interview/asr-pipeline', {
+      raw_transcript: interviewNotes,
+      target_table: 'rpt_east5_xdjj',
+    });
+    setAsrCorrectRes(res.asr_correction);
+    if (res.asr_correction?.corrected_transcript) {
+      setInterviewNotes(res.asr_correction.corrected_transcript);
+    }
+    setExtractRes(res.mapping_extraction);
+    setSchemaVerifyRes(res.schema_verification);
+  };
+
+  const handleAddCustomAsrRule = async () => {
+    if (!customWrong.trim() || !customRight.trim()) return;
+    const res = await apiPost<any>('/api/core-prod/asr/rules', {
+      wrong: customWrong.trim(),
+      right: customRight.trim(),
+      reason: '行方专属元数据词典',
+    });
+    setCustomRuleMsg(`已沉淀本行专属词条：${res.rule.wrong} → ${res.rule.right}（自定义共 ${res.custom_count} 条）`);
+    setCustomWrong('');
+    setCustomRight('');
+  };
+
   const handleDispatchBranches = async (ledgerId: string) => {
     const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/dispatch-branches`, {
       branches: ['总行营业部', '上海分行', '苏州分行', '南京分行'],
@@ -410,7 +438,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v82.0 · 148+ API 旗舰里程碑
+              SDD v83.0 · 152+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -579,6 +607,12 @@ export function CoreProductivityView({
                   />
                 </label>
                 <button
+                  onClick={handleRunAsrPipeline}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
+                >
+                  一键 ASR纠偏→解析→探活 (v83)
+                </button>
+                <button
                   onClick={handleAsrCorrect}
                   className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium cursor-pointer"
                 >
@@ -636,15 +670,47 @@ export function CoreProductivityView({
                     当前文本未命中音近错字（可尝试输入“意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射，按基比四七五四清洗”体验纠偏效果）。
                   </div>
                 )}
+                <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-medium text-amber-900">扩充本行专属纠偏词条 (v83)：</span>
+                  <input
+                    value={customWrong}
+                    onChange={(e) => setCustomWrong(e.target.value)}
+                    placeholder="ASR错听词（如 西比爱斯）"
+                    className="text-[11px] px-2 py-1 rounded border border-amber-200 bg-white w-40"
+                  />
+                  <span className="text-amber-600">→</span>
+                  <input
+                    value={customRight}
+                    onChange={(e) => setCustomRight(e.target.value)}
+                    placeholder="标准表/字段/术语（如 CBS核心）"
+                    className="text-[11px] px-2 py-1 rounded border border-amber-200 bg-white w-44"
+                  />
+                  <button
+                    onClick={handleAddCustomAsrRule}
+                    className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-medium cursor-pointer"
+                  >
+                    沉淀词条
+                  </button>
+                  {customRuleMsg && <span className="text-[11px] text-emerald-700 font-medium">{customRuleMsg}</span>}
+                </div>
               </div>
             )}
             {asrKit && (
               <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2.5">
-                <div className="flex items-center justify-between font-semibold text-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800">
                   <span>🎙️ 银行监管领域 ASR 三层优化套件（热词 {asrKit.hotwords.total_hotwords} 个 · 金标准样本 {asrKit.loraKit.sample_count} 条）</span>
-                  <button onClick={() => setAsrKit(null)} className="text-slate-500 hover:text-slate-800 cursor-pointer">
-                    收起
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href="/api/core-prod/asr/lora-kit.zip"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>下载离线 LoRA 微调包 (.zip)</span>
+                    </a>
+                    <button onClick={() => setAsrKit(null)} className="text-slate-500 hover:text-slate-800 cursor-pointer">
+                      收起
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   <div>

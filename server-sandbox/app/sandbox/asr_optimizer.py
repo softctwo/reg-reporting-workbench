@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
@@ -210,3 +212,57 @@ print("Whisper LoRA banking-regulatory pipeline initialized cleanly.")
             "finetune_script_py": script,
             "recommended_hardware": "单张 NVIDIA A10 / RTX 4090 (24GB VRAM)，500~2000 条行内访谈音频切片约 25 分钟完成 LoRA 收敛",
         }
+
+    def list_phonetic_rules(self) -> Dict[str, Any]:
+        """v83.0: 列出内置 + 行方自定义 ASR 音近纠偏词典。"""
+        custom = self.store.get_kv("v82_asr_custom_rules", [])
+        if not isinstance(custom, list):
+            custom = []
+        builtin = [{"wrong": w, "right": r, "reason": rsn, "source": "builtin"} for w, r, rsn in DEFAULT_PHONETIC_RULES]
+        custom_fmt = [
+            {"wrong": c["wrong"], "right": c["right"], "reason": c.get("reason", "行方自定义词典"), "source": "custom"}
+            for c in custom
+        ]
+        return {
+            "builtin_count": len(builtin),
+            "custom_count": len(custom_fmt),
+            "total_count": len(builtin) + len(custom_fmt),
+            "rules": custom_fmt + builtin,
+        }
+
+    def add_custom_phonetic_rule(self, wrong: str, right: str, reason: str = "行方专属元数据词典") -> Dict[str, Any]:
+        """v83.0: 动态沉淀行方专属 ASR 音近错听纠偏词条。"""
+        w, r = wrong.strip(), right.strip()
+        if not w or not r:
+            raise ValueError("错听词与标准元数据词均不能为空")
+        custom = self.store.get_kv("v82_asr_custom_rules", [])
+        if not isinstance(custom, list):
+            custom = []
+        custom = [c for c in custom if c.get("wrong") != w]
+        entry = {"wrong": w, "right": r, "reason": reason.strip() or "行方专属元数据词典"}
+        custom.insert(0, entry)
+        self.store.set_kv("v82_asr_custom_rules", custom[:300])
+        return {"status": "saved", "rule": entry, "custom_count": len(custom)}
+
+    def export_whisper_lora_kit_zip(self) -> bytes:
+        """v83.0: 打包可离线部署到银行内网 GPU 服务器的 ASR 热词与 Whisper LoRA 微调套件 (.zip)。"""
+        hw = self.generate_metadata_hotwords()
+        kit = self.export_whisper_lora_kit()
+        readme = (
+            "# RegPilot SDD v83.0 — 银行监管领域 ASR 热词与 Whisper LoRA 离线微调包\n\n"
+            "## 包含文件\n"
+            "1. `hotwords.txt` — FunASR (Paraformer-zh / SeACo) 热词偏置文件（零 GPU 即刻提准）\n"
+            "2. `whisper_initial_prompt.txt` — Whisper 推理阶段元数据上下文 Prompt\n"
+            "3. `banking_reg_asr_train.jsonl` — 工作台日常纠偏沉淀的金标准微调语料\n"
+            "4. `finetune_whisper_lora.py` — 单卡 24GB 显存 8-bit PEFT LoRA 微调训练脚本\n\n"
+            "## 推荐硬件与耗时\n"
+            f"- {kit['recommended_hardware']}\n"
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("hotwords.txt", hw["funasr_hotwords_txt"])
+            zf.writestr("whisper_initial_prompt.txt", hw["whisper_initial_prompt"])
+            zf.writestr("banking_reg_asr_train.jsonl", kit["train_jsonl"])
+            zf.writestr("finetune_whisper_lora.py", kit["finetune_script_py"])
+            zf.writestr("README_FINETUNE.md", readme)
+        return buf.getvalue()

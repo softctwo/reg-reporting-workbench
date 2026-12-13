@@ -306,6 +306,33 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     lora = client.get("/api/core-prod/asr/lora-kit").json()
     assert "whisper-large-v3-turbo" in lora["finetune_script_py"] and "LoRA" in lora["finetune_script_py"]
 
-    # OpenAPI endpoint count now >= 148!
+    # v83.0 Custom ASR Phonetic Rules, Offline LoRA .zip Bundle & E2E ASR->Mapping Pipeline (152+ OpenAPI!)
+    add_r = client.post(
+        "/api/core-prod/asr/rules",
+        json={"wrong": "西比爱斯核心", "right": "CBS核心系统", "reason": "行方核心系统简称"},
+    ).json()
+    assert add_r["status"] == "saved" and add_r["custom_count"] >= 1
+    rules_r = client.get("/api/core-prod/asr/rules").json()
+    assert rules_r["custom_count"] >= 1 and rules_r["total_count"] >= 25
+
+    lora_zip = client.get("/api/core-prod/asr/lora-kit.zip")
+    assert lora_zip.status_code == 200 and lora_zip.content[:4] == b"PK\x03\x04"
+
+    pipe = client.post(
+        "/api/core-prod/interview/asr-pipeline",
+        json={
+            "raw_transcript": (
+                "[00:02:10] 科技部-王工：西比爱斯核心里意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射到 dkye\n"
+                "[00:06:30] 绿色金融部-陈经理：绿色金融标识目前在手工 Excel 台账中维护"
+            ),
+            "target_table": "rpt_east5_xdjj",
+        },
+    ).json()
+    assert pipe["asr_correction"]["correction_count"] >= 4
+    assert "CBS核心系统" in pipe["asr_correction"]["corrected_transcript"]
+    assert pipe["mapping_extraction"]["extracted_count"] == 2
+    assert pipe["schema_verification"]["total_checked"] == 2
+
+    # OpenAPI endpoint count now >= 152!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 148
+    assert len(openapi["paths"]) >= 152
