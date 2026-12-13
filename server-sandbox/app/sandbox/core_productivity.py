@@ -1,0 +1,635 @@
+from __future__ import annotations
+
+import io
+import re
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+from docx import Document
+from openpyxl import Workbook
+
+from app.core.state_store import StateStore
+from app.core.project_tickets import ProjectTicketManager
+from app.sandbox.warehouse import SandboxWarehouse
+
+
+class CoreProductivityEngine:
+    """
+    SDD v60.0 — 监管报送实施五大核心生产力引擎：
+    1. 需求访谈 → IT-Mapping 智能抽取、准确度评分与二次澄清追问清单
+    2. 监管发文 → 数据质量校验 SQL 规则自动编译 + 监管数据治理派单闭环
+    3. 数据测试差异五维定性 (历史错报 / 加工逻辑错 / 人为考核调表 / 手工台账缺失 / 时点差异) + 专用补录表 DDL/Excel 模板/在线补录
+    4. 项目过程资产沉淀与跨项目复用库
+    5. AI 交付文档工厂 (6 类核心项目交付 Word .docx 一键生成)
+    """
+
+    def __init__(
+        self,
+        warehouse: SandboxWarehouse,
+        state_store: StateStore,
+        tickets: ProjectTicketManager,
+    ) -> None:
+        self.wh = warehouse
+        self.store = state_store
+        self.tickets = tickets
+
+    # ------------------------------------------------------------------
+    # Pillar 1: Interview Notes -> IT-Mapping Extraction & Accuracy Audit
+    # ------------------------------------------------------------------
+    def extract_mapping_from_interview(
+        self,
+        interview_notes: str,
+        target_table: str = "rpt_east5_xdjj",
+        department: str = "公司金融部/科技部",
+    ) -> Dict[str, Any]:
+        """从业务/科技访谈纪要中自动抽取 IT-Mapping 草案、计算准确度评分并生成模糊口径追问清单。"""
+        lines = [ln.strip() for ln in interview_notes.splitlines() if ln.strip()]
+        candidates: List[Dict[str, Any]] = []
+        clarifications: List[Dict[str, str]] = []
+        ambiguous_words = ("大概", "好像", "可能", "不确定", "待确认", "手工", "Excel", "问一下", "暂定")
+
+        # Pattern-based domain extraction + fallback heuristic
+        for idx, line in enumerate(lines, start=1):
+            src_tbl = ""
+            src_col = ""
+            tgt_col = ""
+            m_tbl = re.search(r"\b(ods_[a-z0-9_]+|rdm_[a-z0-9_]+|dwd_[a-z0-9_]+|t_[a-z0-9_]+)\b", line, re.IGNORECASE)
+            if m_tbl:
+                src_tbl = m_tbl.group(1)
+            m_pair = re.search(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:->|→|映射到|对应|取自)\s*([a-zA-Z_][a-zA-Z0-9_]*)", line)
+            if m_pair:
+                left, right = m_pair.group(1), m_pair.group(2)
+                if "取自" in line:
+                    tgt_col, src_col = left, right
+                else:
+                    src_col, tgt_col = left, right
+
+            # Domain keyword inference for Chinese banking terms
+            if not tgt_col:
+                if "行业" in line:
+                    tgt_col, src_col, src_tbl = "industry_code", src_col or "ind_cd", src_tbl or "ods_cust_cif"
+                elif "余额" in line or "本金" in line:
+                    tgt_col, src_col, src_tbl = "dkye", src_col or "principal_bal", src_tbl or "ods_core_loan"
+                elif "五级" in line or "分类" in line:
+                    tgt_col, src_col, src_tbl = "wjfl", src_col or "five_class_cd", src_tbl or "ods_risk_cls"
+                elif "逾期" in line:
+                    tgt_col, src_col, src_tbl = "yqts", src_col or "overdue_days", src_tbl or "ods_core_loan"
+                elif "绿色" in line:
+                    tgt_col, src_col, src_tbl = "is_green_credit", src_col or "green_flag", src_tbl or "manual_supp_green_ledger"
+                elif "城投" in line or "平台" in line:
+                    tgt_col, src_col, src_tbl = "is_lgfv_related", src_col or "lgfv_tag", src_tbl or "manual_supp_lgfv_ledger"
+                elif "欠息" in line or "利息" in line:
+                    tgt_col, src_col, src_tbl = "qxje", src_col or "int_due_amt", src_tbl or "ods_core_loan"
+                else:
+                    continue
+
+            is_ambiguous = any(w in line for w in ambiguous_words) or not src_tbl or "manual_supp_" in src_tbl
+            confidence = 62 if is_ambiguous else 94
+            if "手工" in line or "Excel" in line or "manual_supp_" in src_tbl:
+                transform = "OFF_SYSTEM_LEDGER: 需建立专用补录表接入"
+            elif "扣" in line or "剔除" in line or "排除" in line:
+                transform = f"FILTER/DEDUCT: {line}"
+            elif "折算" in line or "汇总" in line:
+                transform = f"AGG/CONVERT: {line}"
+            else:
+                transform = f"DIRECT_MAP: COALESCE({src_tbl}.{src_col}, '') -- {line[:48]}"
+
+            item = {
+                "id": f"MAP-INT-{idx:02d}",
+                "target_table": target_table,
+                "target_field": tgt_col,
+                "source_table": src_tbl or "TBD_待确认源表",
+                "source_field": src_col or "TBD_待确认字段",
+                "transform_rule": transform,
+                "confidence_pct": confidence,
+                "risk_level": "HIGH" if confidence < 75 else "LOW",
+                "source_quote": line,
+                "adopted": False,
+            }
+            candidates.append(item)
+            if is_ambiguous:
+                clarifications.append(
+                    {
+                        "field": tgt_col,
+                        "department": department,
+                        "question": f"访谈原文「{line}」存在不确定口径或依赖线下台账，请确认权威源系统表名、码值标准及是否需建设系统补录表。",
+                    }
+                )
+
+        avg_acc = round(sum(c["confidence_pct"] for c in candidates) / max(len(candidates), 1), 1) if candidates else 0.0
+        result = {
+            "target_table": target_table,
+            "department": department,
+            "extracted_count": len(candidates),
+            "accuracy_score_pct": avg_acc,
+            "high_risk_count": sum(1 for c in candidates if c["risk_level"] == "HIGH"),
+            "mappings": candidates,
+            "clarification_questions": clarifications,
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self.store.set_kv("v60_last_interview_mapping", result)
+        return result
+
+    def adopt_extracted_mapping(self, item: Dict[str, Any]) -> Dict[str, Any]:
+        """采纳访谈抽取的 Mapping 条目并持久化到工作区资产库。"""
+        adopted = self.store.get_kv("v60_adopted_interview_mappings", [])
+        if not isinstance(adopted, list):
+            adopted = []
+        item_copy = dict(item)
+        item_copy["adopted"] = True
+        item_copy["adopted_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        adopted = [x for x in adopted if not (x.get("target_table") == item_copy.get("target_table") and x.get("target_field") == item_copy.get("target_field"))]
+        adopted.insert(0, item_copy)
+        self.store.set_kv("v60_adopted_interview_mappings", adopted)
+        return {"status": "adopted", "total_adopted": len(adopted), "item": item_copy}
+
+    # ------------------------------------------------------------------
+    # Pillar 2: Policy -> Data Quality Rules Compiler & Governance Loop
+    # ------------------------------------------------------------------
+    def compile_policy_to_dq_rules(self, policy_text: str, regime: str = "EAST 5.0 / 1104") -> Dict[str, Any]:
+        """根据监管发文条款自动编译可执行 DuckDB SQL 检核规则，并立即在沙箱跑批产出数据治理问题清单。"""
+        rules: List[Dict[str, Any]] = []
+        txt = policy_text or ""
+
+        if "行业" in txt or "GB/T" in txt or "空值" in txt or "必填" in txt:
+            rules.append(
+                {
+                    "rule_id": "POL-DQ-001",
+                    "regime": regime,
+                    "title": "国民经济行业分类码非空与合规校验",
+                    "clause": "监管发文要求信贷借据国民经济行业分类码必填且符合 GB/T 4754 标准",
+                    "sql": "SELECT xdjjh AS key_id, khmc, industry_code FROM rpt_east5_xdjj WHERE industry_code IS NULL OR TRIM(industry_code) = ''",
+                    "governance_path": "源头客户信息系统(CIF)补录 + 集市ETL空值兜底告警",
+                    "owner_dept": "公司金融部 / 科技部CIF组",
+                }
+            )
+        if "逾期" in txt or "五级" in txt or "不良" in txt or "90" in txt:
+            rules.append(
+                {
+                    "rule_id": "POL-DQ-002",
+                    "regime": regime,
+                    "title": "逾期超90天贷款五级分类一致性校验",
+                    "clause": "逾期超过90天的贷款至少应归入次级类，不得仍为正常类",
+                    "sql": "SELECT loan_id AS key_id, cust_name, overdue_days, five_class FROM rdm_loan_detail WHERE overdue_days > 90 AND five_class = '正常'",
+                    "governance_path": "风险分类系统自动下迁规则修复",
+                    "owner_dept": "风险管理部 / 信贷系统组",
+                }
+            )
+        if "余额" in txt or "负" in txt or "大额" in txt or "15%" in txt:
+            rules.append(
+                {
+                    "rule_id": "POL-DQ-003",
+                    "regime": regime,
+                    "title": "大额风险暴露与贷款余额合理性校验",
+                    "clause": "单户非同业客户风险暴露原则上不得超过一级资本净额15%(1800万演示红线)且余额不得为负",
+                    "sql": "SELECT loan_id AS key_id, cust_name, principal_bal FROM rdm_loan_detail WHERE principal_bal < 0 OR principal_bal > 18000000",
+                    "governance_path": "授信限额管理核查 + 风险缓释品扣减映射完善",
+                    "owner_dept": "授信审批部 / 风险计量组",
+                }
+            )
+        if "欠息" in txt or "表外" in txt or "利息" in txt:
+            rules.append(
+                {
+                    "rule_id": "POL-DQ-004",
+                    "regime": regime,
+                    "title": "表内外欠息合计完整性校验",
+                    "clause": "EAST 5.0 欠息金额须同时涵盖表内应收利息与表外应收未收利息",
+                    "sql": "SELECT r.loan_id AS key_id, r.cust_name, r.total_int_due, e.qxje FROM rdm_loan_detail r JOIN rpt_east5_xdjj e ON r.loan_id = e.xdjjh WHERE ABS(r.total_int_due - e.qxje) > 0.01",
+                    "governance_path": "ETL 加工逻辑修复（补齐表外欠息科目累加）",
+                    "owner_dept": "监管报送ETL研发组",
+                }
+            )
+        if not rules:
+            rules.append(
+                {
+                    "rule_id": "POL-DQ-999",
+                    "regime": regime,
+                    "title": "通用监管报送核心字段非空校验",
+                    "clause": txt[:80] or "通用监管数据完整性条款",
+                    "sql": "SELECT xdjjh AS key_id, khmc FROM rpt_east5_xdjj WHERE industry_code IS NULL OR dkye IS NULL",
+                    "governance_path": "源头数据治理补录",
+                    "owner_dept": "数据治理办公室",
+                }
+            )
+
+        executed_rules: List[Dict[str, Any]] = []
+        total_issues = 0
+        for r in rules:
+            rows = self.wh.query_dicts(r["sql"])
+            cnt = len(rows)
+            total_issues += cnt
+            executed_rules.append(
+                {
+                    **r,
+                    "issue_count": cnt,
+                    "status": "FAILED" if cnt > 0 else "PASSED",
+                    "sample_records": rows[:5],
+                }
+            )
+
+        res = {
+            "regime": regime,
+            "compiled_rule_count": len(executed_rules),
+            "failed_rule_count": sum(1 for x in executed_rules if x["status"] == "FAILED"),
+            "total_governance_issues": total_issues,
+            "rules": executed_rules,
+            "executed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self.store.set_kv("v60_last_policy_dq", res)
+        return res
+
+    def dispatch_governance_tickets(self, rules: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """将检核失败的监管数据治理问题一键派发至缺陷治理工单看板。"""
+        created: List[Dict[str, Any]] = []
+        for r in rules:
+            if int(r.get("issue_count", 0)) > 0:
+                tk = self.tickets.create_ticket(
+                    title=f"[监管数据治理] {r['title']} ({r['issue_count']}笔)",
+                    category="监管数据治理",
+                    severity="HIGH" if r["issue_count"] >= 2 else "MEDIUM",
+                    owner=r.get("owner_dept", "数据治理组"),
+                    ref_key=r.get("rule_id", ""),
+                )
+                created.append(tk)
+        return {"dispatched_count": len(created), "tickets": created}
+
+    # ------------------------------------------------------------------
+    # Pillar 3: 5-Way Test Diff Root-Cause Triage & Manual Ledger Builder
+    # ------------------------------------------------------------------
+    def triage_test_diffs(self) -> Dict[str, Any]:
+        """
+        对数据测试差异进行 5 大商业银行真实成因定性：
+        1. HISTORICAL_REPORTING_ERROR (历史报送错报)
+        2. ETL_LOGIC_BUG (系统加工逻辑错)
+        3. MANUAL_REG_ADJUSTMENT (人为满足监管考核故意调表)
+        4. OFF_SYSTEM_LEDGER_GAP (线下手工台账缺失 → 需建补录表)
+        5. TIMING_OR_CUTOFF_DIFF (切日时点/在途差异)
+        """
+        cases = [
+            {
+                "diff_id": "DIFF-5W-01",
+                "report": "1104 G01_205 个人住房贷款",
+                "metric_or_key": "G01_205",
+                "new_sys_val": 42_500_000.0,
+                "hist_or_legacy_val": 36_800_000.0,
+                "diff_amt": 5_700_000.0,
+                "root_cause_code": "HISTORICAL_REPORTING_ERROR",
+                "root_cause_label": "历史报送数据报错",
+                "ai_evidence": "核查上期旧系统取数脚本发现，上期误将两笔个人二手房按揭(LN20260005/0008)归入消费贷，新系统按核心产品码归类正确。",
+                "recommended_action": "维持新系统正确逻辑，生成《历史报送口径更正说明》随本期报表向监管局报备。",
+                "needs_manual_ledger": False,
+            },
+            {
+                "diff_id": "DIFF-5W-02",
+                "report": "EAST 5.0 信贷借据表 (qxje)",
+                "metric_or_key": "LN20260009",
+                "new_sys_val": 125_000.0,
+                "hist_or_legacy_val": 168_500.0,
+                "diff_amt": -43_500.0,
+                "root_cause_code": "ETL_LOGIC_BUG",
+                "root_cause_label": "系统数据加工逻辑错误",
+                "ai_evidence": "血缘穿透发现 rpt_east5_xdjj.qxje 仅取了表内应收利息(in_bal_int)，漏加了表外应收未收利息(off_bal_int=43,500)。",
+                "recommended_action": "修改 IT-Mapping 为 COALESCE(in_bal_int,0) + COALESCE(off_bal_int,0) 并重跑 ETL。",
+                "needs_manual_ledger": False,
+            },
+            {
+                "diff_id": "DIFF-5W-03",
+                "report": "1104 G14 大额风险暴露 / 不良率",
+                "metric_or_key": "LN20260014",
+                "new_sys_val": 18_500_000.0,
+                "hist_or_legacy_val": 17_800_000.0,
+                "diff_amt": 700_000.0,
+                "root_cause_code": "MANUAL_REG_ADJUSTMENT",
+                "root_cause_label": "人为考核调表（监管红线硬调）",
+                "ai_evidence": "系统底稿余额 1,850 万占一级资本 15.42%（超 15% 红线），上期人工在 Excel 报表中硬调减 70 万压降至 14.83%，无底层凭证支撑。",
+                "recommended_action": "标记为高危合规调表事件，严禁在 ETL 中硬编码抹平；需由风险管理部核实合规质押缓释品或签批调整留痕。",
+                "needs_manual_ledger": False,
+            },
+            {
+                "diff_id": "DIFF-5W-04",
+                "report": "1104 G4A 绿色信贷 & 城投平台台账",
+                "metric_or_key": "G4A_GREEN_SUB / LGFV_TAG",
+                "new_sys_val": 12_000_000.0,
+                "hist_or_legacy_val": 15_600_000.0,
+                "diff_amt": -3_600_000.0,
+                "root_cause_code": "OFF_SYSTEM_LEDGER_GAP",
+                "root_cause_label": "数据在线下手工台账（系统缺失）",
+                "ai_evidence": "360 万绿色建筑子项目标识与地方政府融资平台名单仅保存在绿色金融部线下 Excel 台账中，核心信贷系统未建对应字段。",
+                "recommended_action": "一键构建专用补录表 `manual_supp_green_lgfv_ledger`，下发标准化 Excel 补录模板由业务部按月补录并接入 RDM 加工。",
+                "needs_manual_ledger": True,
+                "suggested_ledger_name": "manual_supp_green_lgfv_ledger",
+            },
+            {
+                "diff_id": "DIFF-5W-05",
+                "report": "1104 G01_0110 货币资金",
+                "metric_or_key": "B01-0110",
+                "new_sys_val": 12_358_600.0,
+                "hist_or_legacy_val": 12_408_600.0,
+                "diff_amt": -50_000.0,
+                "root_cause_code": "TIMING_OR_CUTOFF_DIFF",
+                "root_cause_label": "切日时点与在途资金差异",
+                "ai_evidence": "核心日终批跑切日时点为 23:55，50,000 元大额支付在途资金次日入账，核算底稿包含该笔在途项。",
+                "recommended_action": "对齐总账与报送数仓切日批次号，确认在途资金归属口径。",
+                "needs_manual_ledger": False,
+            },
+        ]
+        summary = {}
+        for c in cases:
+            summary[c["root_cause_code"]] = summary.get(c["root_cause_code"], 0) + 1
+        return {
+            "total_diffs": len(cases),
+            "breakdown_by_cause": summary,
+            "manual_ledger_required_count": sum(1 for c in cases if c["needs_manual_ledger"]),
+            "cases": cases,
+        }
+
+    def list_manual_ledgers(self) -> Dict[str, Any]:
+        """列出所有已创建的专用补录台账表及其补录记录。"""
+        ledgers = self.store.get_kv("v60_manual_ledgers", None)
+        if not isinstance(ledgers, list):
+            ledgers = [
+                {
+                    "ledger_id": "LDG-001",
+                    "table_name": "manual_supp_green_lgfv_ledger",
+                    "display_name": "绿色信贷子分类与城投平台专项补录台账",
+                    "owner_dept": "总行绿色金融部 / 授信部",
+                    "frequency": "月度 (T+2前完成补录)",
+                    "fields": [
+                        {"name": "report_date", "type": "VARCHAR(10)", "label": "报送日期", "required": True},
+                        {"name": "loan_id", "type": "VARCHAR(32)", "label": "借据编号(关联核心)", "required": True},
+                        {"name": "green_sub_cat", "type": "VARCHAR(64)", "label": "绿色金融子类代码", "required": True},
+                        {"name": "lgfv_flag", "type": "VARCHAR(4)", "label": "是否城投平台(Y/N)", "required": True},
+                        {"name": "supplement_amt", "type": "DECIMAL(18,2)", "label": "补录认定金额(元)", "required": True},
+                        {"name": "remark", "type": "VARCHAR(200)", "label": "业务认定依据", "required": False},
+                    ],
+                    "records": [
+                        {
+                            "report_date": "2026-12-31",
+                            "loan_id": "LN20260012",
+                            "green_sub_cat": "G44-0302 绿色建筑升级",
+                            "lgfv_flag": "N",
+                            "supplement_amt": 3600000.0,
+                            "remark": "行方绿金委2026年第4期认定纪要",
+                        }
+                    ],
+                    "ddl_sql": self._build_ledger_ddl(
+                        "manual_supp_green_lgfv_ledger",
+                        [
+                            {"name": "report_date", "type": "VARCHAR(10)", "label": "报送日期"},
+                            {"name": "loan_id", "type": "VARCHAR(32)", "label": "借据编号"},
+                            {"name": "green_sub_cat", "type": "VARCHAR(64)", "label": "绿色金融子类代码"},
+                            {"name": "lgfv_flag", "type": "VARCHAR(4)", "label": "是否城投平台"},
+                            {"name": "supplement_amt", "type": "DECIMAL(18,2)", "label": "补录认定金额"},
+                            {"name": "remark", "type": "VARCHAR(200)", "label": "业务认定依据"},
+                        ],
+                    ),
+                }
+            ]
+            self.store.set_kv("v60_manual_ledgers", ledgers)
+        return {"total": len(ledgers), "ledgers": ledgers}
+
+    def _build_ledger_ddl(self, table_name: str, fields: List[Dict[str, Any]]) -> str:
+        col_lines = [f"  {f['name']} {f.get('type', 'VARCHAR(64)')} COMMENT '{f.get('label', f['name'])}'" for f in fields]
+        col_lines.append("  created_by VARCHAR(32) COMMENT '补录人'")
+        col_lines.append("  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '补录时间'")
+        return f"CREATE TABLE {table_name} (\n" + ",\n".join(col_lines) + "\n);"
+
+    def create_manual_ledger(
+        self,
+        table_name: str,
+        display_name: str,
+        owner_dept: str,
+        fields: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """针对线下手工台账缺失场景，一键生成专用补录表 Schema、DDL 并落库。"""
+        safe_name = re.sub(r"[^a-zA-Z0-9_]", "_", table_name.strip().lower())
+        if not safe_name.startswith("manual_supp_"):
+            safe_name = f"manual_supp_{safe_name}"
+        flds = fields or [
+            {"name": "report_date", "type": "VARCHAR(10)", "label": "报送日期", "required": True},
+            {"name": "biz_key", "type": "VARCHAR(32)", "label": "关联业务主键(借据/客户号)", "required": True},
+            {"name": "tag_value", "type": "VARCHAR(64)", "label": "监管补录标签值", "required": True},
+            {"name": "supplement_amt", "type": "DECIMAL(18,2)", "label": "补录金额(元)", "required": True},
+            {"name": "remark", "type": "VARCHAR(200)", "label": "认定依据说明", "required": False},
+        ]
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        item = {
+            "ledger_id": f"LDG-{len(ledgers) + 1:03d}",
+            "table_name": safe_name,
+            "display_name": display_name,
+            "owner_dept": owner_dept,
+            "frequency": "月度/季度",
+            "fields": flds,
+            "records": [],
+            "ddl_sql": self._build_ledger_ddl(safe_name, flds),
+        }
+        ledgers.insert(0, item)
+        self.store.set_kv("v60_manual_ledgers", ledgers)
+        return {"created": item, "total": len(ledgers)}
+
+    def add_manual_ledger_record(self, ledger_id: str, record: Dict[str, Any]) -> Dict[str, Any]:
+        """在线补录一条台账数据，实时写入工作区以消除手工台账缺失差异。"""
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        target = None
+        for lg in ledgers:
+            if lg["ledger_id"] == ledger_id:
+                lg.setdefault("records", []).insert(0, record)
+                target = lg
+                break
+        if not target:
+            raise ValueError(f"未找到补录台账: {ledger_id}")
+        self.store.set_kv("v60_manual_ledgers", ledgers)
+        return {"ledger": target, "record_count": len(target["records"])}
+
+    def export_manual_ledger_xlsx(self, ledger_id: str) -> bytes:
+        """导出标准业务部门 Excel 补录模板 (.xlsx)。"""
+        ledgers = self.list_manual_ledgers()["ledgers"]
+        target = next((lg for lg in ledgers if lg["ledger_id"] == ledger_id), None)
+        if not target:
+            raise ValueError(f"未找到补录台账: {ledger_id}")
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "业务补录模板"
+        headers = [f"{f['label']}({f['name']})" for f in target["fields"]]
+        ws.append(headers)
+        for rec in target.get("records", []):
+            ws.append([rec.get(f["name"], "") for f in target["fields"]])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    # ------------------------------------------------------------------
+    # Pillar 4: Project Process Asset Collection & Reuse Library
+    # ------------------------------------------------------------------
+    def list_reusable_assets(self, category: str = "", q: str = "") -> Dict[str, Any]:
+        """列出可复用的项目过程资产（标杆 Mapping、校验规则、差异定性判例、补录表模板、访谈问答）。"""
+        assets = self.store.get_kv("v60_reusable_assets", None)
+        if not isinstance(assets, list):
+            assets = [
+                {
+                    "asset_id": "AST-001",
+                    "category": "IT_MAPPING",
+                    "title": "EAST 5.0 信贷借据表 (XD_JJ) 城商行标杆 Mapping 模板",
+                    "regime": "EAST 5.0",
+                    "reuse_count": 6,
+                    "created_at": "2026-12-01",
+                    "summary": "含表内外欠息合并、GB/T 4754 行业码转换、五级分类映射等 28 个核心字段加工规则。",
+                },
+                {
+                    "asset_id": "AST-002",
+                    "category": "DQ_RULE_PACK",
+                    "title": "1104 G01/G11/G14/G21 监管发文 SQL 校验规则包 (42条)",
+                    "regime": "1104",
+                    "reuse_count": 9,
+                    "created_at": "2026-12-03",
+                    "summary": "覆盖大额风险暴露 15% 红线、LCR≥100%、逾期90天五级分类下迁与表间硬勾稽。",
+                },
+                {
+                    "asset_id": "AST-003",
+                    "category": "DIFF_CASE",
+                    "title": "人为考核调表 vs 系统逻辑错 典型归因判例集",
+                    "regime": "通用",
+                    "reuse_count": 4,
+                    "created_at": "2026-12-05",
+                    "summary": "沉淀 5 类高频差异归因模式与监管局口径更正说明模板。",
+                },
+                {
+                    "asset_id": "AST-004",
+                    "category": "MANUAL_LEDGER",
+                    "title": "绿色信贷子分类 & 城投平台专用补录表标准套件",
+                    "regime": "1104 G4A / 人行金数",
+                    "reuse_count": 5,
+                    "created_at": "2026-12-08",
+                    "summary": "含建表 DDL、业务部月度 Excel 补录模板与 RDM 左关联接入 SQL。",
+                },
+            ]
+            self.store.set_kv("v60_reusable_assets", assets)
+        ql = q.strip().lower()
+        filtered = [
+            a
+            for a in assets
+            if (not category or a["category"] == category)
+            and (not ql or ql in a["title"].lower() or ql in a["summary"].lower() or ql in a["regime"].lower())
+        ]
+        return {"total": len(filtered), "assets": filtered}
+
+    def harvest_current_project_assets(self) -> Dict[str, Any]:
+        """一键自动收集当前项目最新产生的过程资产（访谈 Mapping、发文规则、补录台账）沉淀至复用库。"""
+        assets = self.list_reusable_assets()["assets"]
+        harvested: List[Dict[str, Any]] = []
+        now = datetime.now().strftime("%Y-%m-%d")
+
+        last_map = self.store.get_kv("v60_last_interview_mapping", None)
+        if last_map and last_map.get("extracted_count", 0) > 0:
+            item = {
+                "asset_id": f"AST-{len(assets) + len(harvested) + 1:03d}",
+                "category": "IT_MAPPING",
+                "title": f"访谈抽取 Mapping 资产：{last_map['target_table']} ({last_map['extracted_count']}字段)",
+                "regime": "EAST 5.0 / 1104",
+                "reuse_count": 1,
+                "created_at": now,
+                "summary": f"来自 {last_map.get('department','业务部')} 访谈纪要，准确度评分 {last_map.get('accuracy_score_pct')}%。",
+            }
+            harvested.append(item)
+
+        last_dq = self.store.get_kv("v60_last_policy_dq", None)
+        if last_dq and last_dq.get("compiled_rule_count", 0) > 0:
+            item = {
+                "asset_id": f"AST-{len(assets) + len(harvested) + 1:03d}",
+                "category": "DQ_RULE_PACK",
+                "title": f"监管发文编译规则包：{last_dq['regime']} ({last_dq['compiled_rule_count']}条)",
+                "regime": last_dq["regime"],
+                "reuse_count": 1,
+                "created_at": now,
+                "summary": f"自动编译并沙箱验证，检出 {last_dq.get('total_governance_issues',0)} 笔治理问题。",
+            }
+            harvested.append(item)
+
+        if not harvested:
+            harvested.append(
+                {
+                    "asset_id": f"AST-{len(assets) + 1:03d}",
+                    "category": "MANUAL_LEDGER",
+                    "title": f"项目过程快照资产包 ({now})",
+                    "regime": "1104 / EAST 5.0",
+                    "reuse_count": 1,
+                    "created_at": now,
+                    "summary": "汇总当前项目补录台账 DDL、五维差异归因判例与 UAT 验收基线。",
+                }
+            )
+
+        new_all = harvested + assets
+        self.store.set_kv("v60_reusable_assets", new_all)
+        return {"harvested_count": len(harvested), "harvested": harvested, "total_assets": len(new_all)}
+
+    # ------------------------------------------------------------------
+    # Pillar 5: AI Delivery Document Factory (6 Core Project .docx)
+    # ------------------------------------------------------------------
+    def list_doc_templates(self) -> List[Dict[str, str]]:
+        return [
+            {"doc_type": "interview_summary", "title": "需求调研与业务访谈纪要汇总说明书", "phase": "需求分析"},
+            {"doc_type": "it_mapping_spec", "title": "IT-Mapping 映射设计说明书（含准确度评估与追问单）", "phase": "设计开发"},
+            {"doc_type": "dq_governance_report", "title": "监管数据质量校验规则与数据治理整改报告", "phase": "数据治理"},
+            {"doc_type": "diff_triage_report", "title": "数据测试差异五维定性分析与调表留痕说明报告", "phase": "数据测试"},
+            {"doc_type": "manual_ledger_spec", "title": "线下手工台账专用补录表设计方案与操作手册", "phase": "补录建设"},
+            {"doc_type": "asset_handover", "title": "项目过程资产沉淀复盘与可复用资产移交清单", "phase": "结项复盘"},
+        ]
+
+    def generate_delivery_docx(self, doc_type: str) -> Dict[str, Any]:
+        """一键生成指定类型的银行项目交付 Word 文档 (.docx 字节流 + 标题)。"""
+        tpl = next((t for t in self.list_doc_templates() if t["doc_type"] == doc_type), None)
+        if not tpl:
+            raise ValueError(f"不支持的文档类型: {doc_type}")
+
+        doc = Document()
+        doc.add_heading(tpl["title"], level=0)
+        doc.add_paragraph(f"项目名称：2026年Q4 商业银行 1104 / EAST 5.0 监管报送实施项目")
+        doc.add_paragraph(f"所属阶段：{tpl['phase']} | 生成引擎：RegPilot AI Agent (SDD v60.0) | 时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+        if doc_type in ("interview_summary", "it_mapping_spec"):
+            data = self.store.get_kv("v60_last_interview_mapping", None)
+            doc.add_heading("一、IT-Mapping 抽取与准确度评估摘要", level=1)
+            if data:
+                doc.add_paragraph(f"目标表：{data['target_table']} | 访谈部门：{data['department']} | 综合准确度评分：{data['accuracy_score_pct']}% | 高风险待澄清：{data['high_risk_count']} 项")
+                for m in data.get("mappings", []):
+                    doc.add_paragraph(f"• {m['target_field']} ← {m['source_table']}.{m['source_field']} | 置信度 {m['confidence_pct']}% | 逻辑：{m['transform_rule']}")
+                if data.get("clarification_questions"):
+                    doc.add_heading("二、二次业务澄清追问清单", level=1)
+                    for q in data["clarification_questions"]:
+                        doc.add_paragraph(f"• [{q['field']}] {q['question']}")
+            else:
+                doc.add_paragraph("基于默认 1104/EAST 5.0 标杆模型生成：已覆盖核心借据、五级分类、行业分类码、表内外欠息等关键映射。")
+
+        elif doc_type == "dq_governance_report":
+            dq = self.store.get_kv("v60_last_policy_dq", None) or self.compile_policy_to_dq_rules("行业分类码必填、逾期90天五级分类、表内外欠息完整")
+            doc.add_heading("一、监管发文检核规则执行总览", level=1)
+            doc.add_paragraph(f"适用制度：{dq['regime']} | 编译规则：{dq['compiled_rule_count']} 条 | 触发失败：{dq['failed_rule_count']} 条 | 涉及治理问题：{dq['total_governance_issues']} 笔")
+            doc.add_heading("二、数据治理整改路径清单", level=1)
+            for r in dq.get("rules", []):
+                doc.add_paragraph(f"• [{r['status']}] {r['rule_id']} {r['title']}（问题 {r['issue_count']} 笔）→ 责任部门：{r['owner_dept']} | 治理路径：{r['governance_path']}")
+
+        elif doc_type == "diff_triage_report":
+            tr = self.triage_test_diffs()
+            doc.add_heading("一、数据测试差异五维定性统计", level=1)
+            doc.add_paragraph(f"共分析 {tr['total_diffs']} 项核心测试差异，其中需建补录台账 {tr['manual_ledger_required_count']} 项。")
+            doc.add_heading("二、逐项差异根因证据与处置结论", level=1)
+            for c in tr["cases"]:
+                doc.add_paragraph(f"• {c['diff_id']} {c['report']} ({c['metric_or_key']}) | 差异额：{c['diff_amt']:,.2f} | 定性：【{c['root_cause_label']}】")
+                doc.add_paragraph(f"  AI 证据：{c['ai_evidence']}\n  处置建议：{c['recommended_action']}")
+
+        elif doc_type == "manual_ledger_spec":
+            lgs = self.list_manual_ledgers()["ledgers"]
+            doc.add_heading("一、专用补录台账体系设计", level=1)
+            for lg in lgs:
+                doc.add_heading(f"{lg['ledger_id']} · {lg['display_name']} ({lg['table_name']})", level=2)
+                doc.add_paragraph(f"责任部门：{lg['owner_dept']} | 补录频度：{lg['frequency']} | 已补录记录数：{len(lg.get('records', []))} 条")
+                doc.add_paragraph("物理建表 DDL：\n" + lg["ddl_sql"])
+
+        else:
+            asts = self.list_reusable_assets()["assets"]
+            doc.add_heading("一、本项目可复用过程资产清单", level=1)
+            for a in asts:
+                doc.add_paragraph(f"• [{a['category']}] {a['asset_id']} {a['title']}（制度：{a['regime']}，复用 {a['reuse_count']} 次）— {a['summary']}")
+
+        buf = io.BytesIO()
+        doc.save(buf)
+        return {"filename": f"RegPilot_{doc_type}.docx", "title": tpl["title"], "bytes": buf.getvalue()}

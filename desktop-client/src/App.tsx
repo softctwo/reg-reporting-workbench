@@ -18,6 +18,7 @@ import { WbsPlannerView } from './views/WbsPlannerView';
 import { ExpertToolkitView } from './views/ExpertToolkitView';
 import { RegAnalyticsAndOpsView } from './views/RegAnalyticsAndOpsView';
 import { SpecializedAndEngView } from './views/SpecializedAndEngView';
+import { CoreProductivityView } from './views/CoreProductivityView';
 import { PolicyView } from './views/PolicyView';
 import { MetadataView } from './views/MetadataView';
 import { EtlMappingView } from './views/EtlMappingView';
@@ -195,6 +196,7 @@ export default function App() {
         <SidebarNav active={activeModule} onSelect={setActiveModule} />
 
         <main className="flex-1 overflow-y-auto bg-slate-50/70">
+          {activeModule === 'core_productivity' && <CoreProductivityView refreshKey={refreshKey} />}
           {activeModule === 'overview' && (
             <OverviewView refreshKey={refreshKey} onNavigate={setActiveModule} onRunAgent={handleRunAgent} />
           )}

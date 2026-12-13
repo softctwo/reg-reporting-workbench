@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+from pathlib import Path
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+def test_v60_five_pillar_core_productivity(tmp_path: Path):
+    client = TestClient(create_app(db_path=tmp_path / "v60.db"))
+
+    # Pillar 1: Interview Notes -> IT-Mapping Extraction & Accuracy Audit
+    ext = client.post(
+        "/api/core-prod/interview/extract-mapping",
+        json={
+            "interview_notes": (
+                "借据余额从 ods_core_loan 的 principal_bal 映射到 dkye\n"
+                "行业分类码大概取自 ods_cust_cif 的 ind_cd，不确定是否已按 GB/T 4754 清洗\n"
+                "绿色金融子分类标识目前在绿色金融部手工 Excel 台账中维护"
+            ),
+            "target_table": "rpt_east5_xdjj",
+            "department": "公司金融部",
+        },
+    ).json()
+    assert ext["extracted_count"] == 3
+    assert ext["high_risk_count"] >= 2
+    assert len(ext["clarification_questions"]) >= 2
+
+    adopt = client.post("/api/core-prod/interview/adopt-mapping", json={"item": ext["mappings"][0]}).json()
+    assert adopt["status"] == "adopted" and adopt["total_adopted"] == 1
+
+    # Pillar 2: Policy -> DQ Rules Compiler & Governance Dispatch
+    dq = client.post(
+        "/api/core-prod/policy/compile-dq",
+        json={
+            "policy_text": "1. EAST 5.0 行业分类码必填且须符合GB/T 4754；2. 逾期超90天贷款须划入不良五级分类；3. 表内外欠息须完整合并报送。",
+            "regime": "EAST 5.0 / 1104",
+        },
+    ).json()
+    assert dq["compiled_rule_count"] >= 3 and dq["total_governance_issues"] >= 2
+
+    disp = client.post("/api/core-prod/policy/dispatch-governance", json={"rules": dq["rules"]}).json()
+    assert disp["dispatched_count"] >= 1
+
+    # Pillar 3: 5-Way Test Diff Root-Cause Triage & Manual Ledger Builder
+    triage = client.get("/api/core-prod/diff/triage").json()
+    assert triage["total_diffs"] == 5
+    codes = set(triage["breakdown_by_cause"].keys())
+    assert {
+        "HISTORICAL_REPORTING_ERROR",
+        "ETL_LOGIC_BUG",
+        "MANUAL_REG_ADJUSTMENT",
+        "OFF_SYSTEM_LEDGER_GAP",
+        "TIMING_OR_CUTOFF_DIFF",
+    }.issubset(codes)
+
+    led = client.post(
+        "/api/core-prod/ledgers",
+        json={"table_name": "supp_off_balance_guarantee", "display_name": "表外保函专项补录台账", "owner_dept": "国际业务部"},
+    ).json()
+    ldg_id = led["created"]["ledger_id"]
+    assert led["created"]["table_name"].startswith("manual_supp_")
+
+    rec = client.post(
+        f"/api/core-prod/ledgers/{ldg_id}/records",
+        json={"record": {"report_date": "2026-12-31", "biz_key": "BG20260001", "tag_value": "融资性保函", "supplement_amt": 5000000.0, "remark": "国际部月度台账"}},
+    ).json()
+    assert rec["record_count"] == 1
+
+    xlsx = client.get(f"/api/core-prod/ledgers/{ldg_id}/template.xlsx")
+    assert xlsx.status_code == 200 and xlsx.content[:4] == b"PK\x03\x04"
+
+    # Pillar 4: Process Asset Collection & Reuse Library
+    harv = client.post("/api/core-prod/assets/harvest").json()
+    assert harv["harvested_count"] >= 2
+    assets = client.get("/api/core-prod/assets?q=Mapping").json()
+    assert assets["total"] >= 1
+
+    # Pillar 5: AI Delivery Document Factory (6 Core .docx)
+    tpls = client.get("/api/core-prod/docs/templates").json()["templates"]
+    assert len(tpls) == 6
+    for doc_type in ("interview_summary", "dq_governance_report", "diff_triage_report", "manual_ledger_spec"):
+        resp = client.get(f"/api/core-prod/docs/{doc_type}/export.docx")
+        assert resp.status_code == 200 and resp.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 98!
+    openapi = client.get("/openapi.json").json()
+    assert len(openapi["paths"]) >= 98

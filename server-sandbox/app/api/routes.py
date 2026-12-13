@@ -214,6 +214,36 @@ class LoadBenchmarkBody(BaseModel):
     target_rows: int = 1000000
 
 
+class InterviewExtractBody(BaseModel):
+    interview_notes: str
+    target_table: str = "rpt_east5_xdjj"
+    department: str = "公司金融部/科技部"
+
+
+class AdoptInterviewMappingBody(BaseModel):
+    item: Dict[str, Any]
+
+
+class PolicyCompileDqBody(BaseModel):
+    policy_text: str
+    regime: str = "EAST 5.0 / 1104"
+
+
+class DispatchGovernanceBody(BaseModel):
+    rules: List[Dict[str, Any]]
+
+
+class CreateLedgerBody(BaseModel):
+    table_name: str
+    display_name: str
+    owner_dept: str = "总行业务部"
+    fields: Optional[List[Dict[str, Any]]] = None
+
+
+class AddLedgerRecordBody(BaseModel):
+    record: Dict[str, Any]
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -265,6 +295,7 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     etl_eng = ctx["etl_eng"]
     delivery_collab = ctx["delivery_collab"]
     smart_patrol = ctx["smart_patrol"]
+    core_prod = ctx["core_prod"]
 
     @r.get("/health")
     def health() -> Dict[str, Any]:
@@ -1261,5 +1292,93 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.get("/patrol/timeline")
     def patrol_timeline(limit: int = 30) -> Dict[str, Any]:
         return smart_patrol.get_timeline(limit=limit)
+
+    # --- v60.0: 5-Pillar Core Regulatory Delivery Productivity Suite ---
+
+    @r.post("/core-prod/interview/extract-mapping")
+    def cp_extract_mapping(body: InterviewExtractBody) -> Dict[str, Any]:
+        res = core_prod.extract_mapping_from_interview(body.interview_notes, body.target_table, body.department)
+        audit.record("02_metadata_analyst", "INTERVIEW_TO_MAPPING", body.target_table, "SUCCESS", {"count": res["extracted_count"], "accuracy": res["accuracy_score_pct"]})
+        return res
+
+    @r.post("/core-prod/interview/adopt-mapping")
+    def cp_adopt_mapping(body: AdoptInterviewMappingBody) -> Dict[str, Any]:
+        res = core_prod.adopt_extracted_mapping(body.item)
+        audit.record("desktop-user", "ADOPT_INTERVIEW_MAPPING", str(body.item.get("target_field", "")), "ADOPTED", {})
+        return res
+
+    @r.post("/core-prod/policy/compile-dq")
+    def cp_compile_dq(body: PolicyCompileDqBody) -> Dict[str, Any]:
+        res = core_prod.compile_policy_to_dq_rules(body.policy_text, body.regime)
+        audit.record("01_policy_interpreter", "POLICY_TO_DQ_RULES", body.regime, "SUCCESS", {"rules": res["compiled_rule_count"], "issues": res["total_governance_issues"]})
+        return res
+
+    @r.post("/core-prod/policy/dispatch-governance")
+    def cp_dispatch_governance(body: DispatchGovernanceBody) -> Dict[str, Any]:
+        res = core_prod.dispatch_governance_tickets(body.rules)
+        audit.record("08_compliance_analyst", "DISPATCH_DQ_GOVERNANCE", "Governance Tickets", "SUCCESS", {"dispatched": res["dispatched_count"]})
+        return res
+
+    @r.get("/core-prod/diff/triage")
+    def cp_diff_triage() -> Dict[str, Any]:
+        return core_prod.triage_test_diffs()
+
+    @r.get("/core-prod/ledgers")
+    def cp_list_ledgers() -> Dict[str, Any]:
+        return core_prod.list_manual_ledgers()
+
+    @r.post("/core-prod/ledgers")
+    def cp_create_ledger(body: CreateLedgerBody) -> Dict[str, Any]:
+        res = core_prod.create_manual_ledger(body.table_name, body.display_name, body.owner_dept, body.fields)
+        audit.record("desktop-user", "CREATE_MANUAL_LEDGER", res["created"]["table_name"], "SUCCESS", {})
+        return res
+
+    @r.post("/core-prod/ledgers/{ledger_id}/records")
+    def cp_add_ledger_record(ledger_id: str, body: AddLedgerRecordBody) -> Dict[str, Any]:
+        try:
+            res = core_prod.add_manual_ledger_record(ledger_id, body.record)
+            audit.record("desktop-user", "ADD_LEDGER_RECORD", ledger_id, "SUCCESS", {"count": res["record_count"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/ledgers/{ledger_id}/template.xlsx")
+    def cp_export_ledger_xlsx(ledger_id: str) -> Response:
+        try:
+            payload = core_prod.export_manual_ledger_xlsx(ledger_id)
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": f'attachment; filename="RegPilot_{ledger_id}_Template.xlsx"'},
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/assets")
+    def cp_list_assets(category: str = "", q: str = "") -> Dict[str, Any]:
+        return core_prod.list_reusable_assets(category=category, q=q)
+
+    @r.post("/core-prod/assets/harvest")
+    def cp_harvest_assets() -> Dict[str, Any]:
+        res = core_prod.harvest_current_project_assets()
+        audit.record("desktop-user", "HARVEST_PROCESS_ASSETS", "Asset Reuse Hub", "SUCCESS", {"harvested": res["harvested_count"]})
+        return res
+
+    @r.get("/core-prod/docs/templates")
+    def cp_doc_templates() -> Dict[str, Any]:
+        return {"templates": core_prod.list_doc_templates()}
+
+    @r.get("/core-prod/docs/{doc_type}/export.docx")
+    def cp_export_doc(doc_type: str) -> Response:
+        try:
+            res = core_prod.generate_delivery_docx(doc_type)
+            audit.record("10_delivery_doc_writer", "EXPORT_DELIVERY_DOCX", res["filename"], "SUCCESS", {})
+            return Response(
+                content=res["bytes"],
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": f'attachment; filename="{res["filename"]}"'},
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     return r

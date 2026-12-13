@@ -20,6 +20,7 @@ interface Props {
 }
 
 const NAV_COMMANDS: Array<{ id: ModuleId; label: string; hint: string }> = [
+  { id: 'core_productivity', label: 'AI 实施五大核心生产力中心 (v60)', hint: '访谈抽Mapping / 发文规则治理 / 五维差异定性 / 补录台账 / 资产复用 / 6大文档工厂' },
   { id: 'delivery_batch', label: '交付批次核对台 (V2)', hint: 'G01 差异明细与证据抽屉' },
   { id: 'reg_analytics_ops', label: '监管深度分析与报送运营中心 (v13-v32)', hint: '大额暴露 / LCR / DDL / 回执建单 / 高层PPT' },
   { id: 'specialized_eng', label: '专题监管与工程治理中心 (v33-v52)', hint: '新CAR RWA / LPR / 二代征信 / SQL血缘 / UAT签收 / 智能巡检' },
@@ -167,7 +168,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
           <span>快捷键：Cmd+K / Ctrl+K 打开 · ESC 关闭</span>
-          <span>RegPilot SDD v52.0</span>
+          <span>RegPilot SDD v60.0</span>
         </div>
       </div>
     </div>

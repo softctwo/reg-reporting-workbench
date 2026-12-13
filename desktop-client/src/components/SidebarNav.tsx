@@ -20,6 +20,7 @@ import {
   TerminalSquare,
   Activity,
   Landmark,
+  Sparkles,
 } from 'lucide-react';
 import type { ModuleId } from '../types';
 
@@ -39,6 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: '项目总览与编排',
     items: [
+      { id: 'core_productivity', label: 'AI 实施五大核心中心', agentBadge: 'AI', icon: Sparkles },
       { id: 'overview', label: '项目总览驾驶舱', icon: LayoutDashboard },
       { id: 'delivery_batch', label: '交付批次核对台', agentBadge: 'V2', icon: PackageCheck },
       { id: 'workflow_dag', label: '端到端 DAG 编排流水线', agentBadge: 'DAG', icon: GitBranch },

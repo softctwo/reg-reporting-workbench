@@ -38,6 +38,7 @@ from app.sandbox.specialized_reg import SpecializedRegEngine
 from app.sandbox.etl_engineering import EtlEngineeringEngine
 from app.sandbox.delivery_collab import DeliveryCollabEngine
 from app.sandbox.smart_patrol import SmartPatrolEngine
+from app.sandbox.core_productivity import CoreProductivityEngine
 from app.sandbox.warehouse import SandboxWarehouse
 from app.sandbox.wbs_planner import WbsPlannerEngine
 
@@ -98,6 +99,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     etl_eng = EtlEngineeringEngine(warehouse)
     delivery_collab = DeliveryCollabEngine(state_store, project_tickets)
     smart_patrol = SmartPatrolEngine(warehouse, specs, reg_analytics, specialized_reg, delivery_collab, audit)
+    core_prod = CoreProductivityEngine(warehouse, state_store, project_tickets)
 
     audit.record(
         actor="system",
@@ -155,6 +157,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "etl_eng": etl_eng,
                 "delivery_collab": delivery_collab,
                 "smart_patrol": smart_patrol,
+                "core_prod": core_prod,
             }
         )
     )

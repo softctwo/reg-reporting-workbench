@@ -1,4 +1,5 @@
 export type ModuleId =
+  | 'core_productivity'
   | 'overview'
   | 'delivery_batch'
   | 'workflow_dag'

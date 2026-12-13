@@ -1,0 +1,545 @@
+import { useEffect, useState } from 'react';
+import {
+  MessageSquareCode,
+  ShieldCheck,
+  GitCompareArrows,
+  FolderArchive,
+  FileText,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  FileDown,
+  Plus,
+  Database,
+  Send,
+} from 'lucide-react';
+import { apiGet, apiPost } from '../api/client';
+
+type PillarTab = 'interview' | 'policy_dq' | 'diff_ledger' | 'assets' | 'docs';
+
+const CAUSE_STYLE: Record<string, string> = {
+  HISTORICAL_REPORTING_ERROR: 'bg-sky-50 text-sky-700 border-sky-200',
+  ETL_LOGIC_BUG: 'bg-rose-50 text-rose-700 border-rose-200',
+  MANUAL_REG_ADJUSTMENT: 'bg-purple-50 text-purple-700 border-purple-200',
+  OFF_SYSTEM_LEDGER_GAP: 'bg-amber-50 text-amber-800 border-amber-200',
+  TIMING_OR_CUTOFF_DIFF: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
+  const [tab, setTab] = useState<PillarTab>('interview');
+
+  // Pillar 1: Interview -> IT-Mapping
+  const [interviewNotes, setInterviewNotes] = useState(
+    '借据余额从 ods_core_loan 的 principal_bal 映射到 dkye\n' +
+      '国民经济行业分类码大概取自 ods_cust_cif 的 ind_cd，不确定是否已按 GB/T 4754 清洗\n' +
+      '欠息金额需要把表内应收利息和表外应收未收利息合计后映射到 qxje\n' +
+      '绿色金融子分类标识目前只在绿色金融部手工 Excel 台账中维护，核心系统无字段'
+  );
+  const [extractRes, setExtractRes] = useState<any>(null);
+  const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
+
+  // Pillar 2: Policy -> DQ Rules & Governance
+  const [policyText, setPolicyText] = useState(
+    '1. EAST 5.0 信贷借据表国民经济行业分类码必填且须符合 GB/T 4754 标准；\n' +
+      '2. 逾期超过 90 天的贷款五级分类至少归入次级类（不良），不得仍报送正常类；\n' +
+      '3. 单户非同业客户大额风险暴露不得超一级资本净额 15%，且余额不得为负；\n' +
+      '4. EAST 5.0 欠息金额须同时涵盖表内应收利息与表外应收未收利息。'
+  );
+  const [dqRes, setDqRes] = useState<any>(null);
+  const [dispatchMsg, setDispatchMsg] = useState('');
+
+  // Pillar 3: 5-Way Diff Triage & Manual Ledger Builder
+  const [triage, setTriage] = useState<any>(null);
+  const [ledgers, setLedgers] = useState<any[]>([]);
+  const [newLedgerName, setNewLedgerName] = useState('manual_supp_offbal_guarantee');
+  const [newLedgerTitle, setNewLedgerTitle] = useState('表外保函与承兑汇票专项补录台账');
+  const [newLedgerDept, setNewLedgerDept] = useState('国际业务部 / 公司金融部');
+  const [quickBizKey, setQuickBizKey] = useState('LN20260021');
+  const [quickAmt, setQuickAmt] = useState('2400000');
+
+  // Pillar 4: Process Assets
+  const [assets, setAssets] = useState<any[]>([]);
+  const [assetQuery, setAssetQuery] = useState('');
+  const [harvestMsg, setHarvestMsg] = useState('');
+
+  // Pillar 5: Delivery Doc Factory
+  const [docTemplates, setDocTemplates] = useState<any[]>([]);
+
+  const loadDiffAndLedgers = async () => {
+    const [tr, lgs] = await Promise.all([
+      apiGet('/api/core-prod/diff/triage'),
+      apiGet<{ ledgers: any[] }>('/api/core-prod/ledgers'),
+    ]);
+    setTriage(tr);
+    setLedgers(lgs.ledgers || []);
+  };
+
+  const loadAssets = async (q = assetQuery) => {
+    const res = await apiGet<{ assets: any[] }>(`/api/core-prod/assets?q=${encodeURIComponent(q)}`);
+    setAssets(res.assets || []);
+  };
+
+  const loadDocs = async () => {
+    const res = await apiGet<{ templates: any[] }>('/api/core-prod/docs/templates');
+    setDocTemplates(res.templates || []);
+  };
+
+  useEffect(() => {
+    if (tab === 'diff_ledger') loadDiffAndLedgers();
+    else if (tab === 'assets') loadAssets();
+    else if (tab === 'docs') loadDocs();
+  }, [tab, refreshKey]);
+
+  const handleExtractMapping = async () => {
+    const res = await apiPost('/api/core-prod/interview/extract-mapping', {
+      interview_notes: interviewNotes,
+      target_table: 'rpt_east5_xdjj',
+      department: '公司金融部/科技部',
+    });
+    setExtractRes(res);
+  };
+
+  const handleAdopt = async (item: any) => {
+    await apiPost('/api/core-prod/interview/adopt-mapping', { item });
+    setAdoptedIds((prev) => ({ ...prev, [item.id]: true }));
+  };
+
+  const handleCompileDq = async () => {
+    setDispatchMsg('');
+    const res = await apiPost('/api/core-prod/policy/compile-dq', {
+      policy_text: policyText,
+      regime: 'EAST 5.0 / 1104',
+    });
+    setDqRes(res);
+  };
+
+  const handleDispatchTickets = async () => {
+    if (!dqRes?.rules) return;
+    const res = await apiPost<{ dispatched_count: number }>('/api/core-prod/policy/dispatch-governance', {
+      rules: dqRes.rules,
+    });
+    setDispatchMsg(`已自动派发 ${res.dispatched_count} 条监管数据治理工单至多项目缺陷看板！`);
+  };
+
+  const handleCreateLedger = async () => {
+    if (!newLedgerName.trim() || !newLedgerTitle.trim()) return;
+    await apiPost('/api/core-prod/ledgers', {
+      table_name: newLedgerName.trim(),
+      display_name: newLedgerTitle.trim(),
+      owner_dept: newLedgerDept.trim(),
+    });
+    await loadDiffAndLedgers();
+  };
+
+  const handleAddRecord = async (ledgerId: string) => {
+    await apiPost(`/api/core-prod/ledgers/${ledgerId}/records`, {
+      record: {
+        report_date: '2026-12-31',
+        loan_id: quickBizKey,
+        biz_key: quickBizKey,
+        green_sub_cat: 'G44-0302 绿色建筑升级',
+        tag_value: '专项补录认定',
+        lgfv_flag: 'N',
+        supplement_amt: Number(quickAmt) || 0,
+        remark: '桌面端在线补录核销差异',
+      },
+    });
+    await loadDiffAndLedgers();
+  };
+
+  const handleHarvestAssets = async () => {
+    const res = await apiPost<{ harvested_count: number }>('/api/core-prod/assets/harvest', {});
+    setHarvestMsg(`已从当前项目自动收集沉淀 ${res.harvested_count} 项可复用过程资产！`);
+    await loadAssets();
+  };
+
+  return (
+    <div className="p-6 space-y-5 max-w-7xl mx-auto">
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
+            SDD v60.0 实战提效核心
+          </span>
+        </div>
+        <p className="text-xs text-slate-500 mt-1">
+          直击银行监管项目五大最耗时环节：访谈高准确度 Mapping 抽取 → 发文规则与数据治理 → 测试差异五维定性与补录台账建设 → 过程资产复用 → AI 交付文档工厂
+        </p>
+      </div>
+
+      {/* 5 Pillar Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        {[
+          { id: 'interview' as PillarTab, label: '① 访谈→IT-Mapping 抽取', icon: MessageSquareCode },
+          { id: 'policy_dq' as PillarTab, label: '② 发文→校验规则与治理', icon: ShieldCheck },
+          { id: 'diff_ledger' as PillarTab, label: '③ 差异五维定性 & 补录台账', icon: GitCompareArrows },
+          { id: 'assets' as PillarTab, label: '④ 过程资产沉淀复用', icon: FolderArchive },
+          { id: 'docs' as PillarTab, label: '⑤ AI 交付文档工厂', icon: FileText },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+                active
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* PILLAR 1: INTERVIEW -> IT-MAPPING */}
+      {tab === 'interview' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-800">粘贴业务/科技部门需求访谈纪要（AI 自动抽取 IT-Mapping 并评估准确度）</h2>
+              <button
+                onClick={handleExtractMapping}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AI 抽取 Mapping & 准确度评分</span>
+              </button>
+            </div>
+            <textarea
+              value={interviewNotes}
+              onChange={(e) => setInterviewNotes(e.target.value)}
+              rows={5}
+              className="w-full text-xs p-3 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          {extractRes && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
+                  <div className="text-xs text-slate-500">抽取字段映射数</div>
+                  <div className="text-2xl font-bold text-blue-600 mt-1">{extractRes.extracted_count}</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
+                  <div className="text-xs text-slate-500">Mapping 准确度评分</div>
+                  <div className="text-2xl font-bold text-emerald-600 mt-1">{extractRes.accuracy_score_pct}%</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
+                  <div className="text-xs text-slate-500">高风险模糊口径（需二次追问）</div>
+                  <div className="text-2xl font-bold text-amber-600 mt-1">{extractRes.high_risk_count}</div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <h3 className="text-sm font-semibold text-slate-800 mb-3">AI 抽取的 IT-Mapping 草案清单</h3>
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500 border-y border-slate-200">
+                    <tr>
+                      <th className="text-left py-2 px-2">目标字段</th>
+                      <th className="text-left py-2 px-2">源表.源字段</th>
+                      <th className="text-left py-2 px-2">加工逻辑</th>
+                      <th className="text-center py-2 px-2">置信度</th>
+                      <th className="text-center py-2 px-2">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(extractRes.mappings || []).map((m: any) => (
+                      <tr key={m.id}>
+                        <td className="py-2 px-2 font-mono font-semibold text-slate-800">{m.target_field}</td>
+                        <td className="py-2 px-2 font-mono text-blue-700">{m.source_table}.{m.source_field}</td>
+                        <td className="py-2 px-2 text-slate-600">{m.transform_rule}</td>
+                        <td className="py-2 px-2 text-center">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${m.risk_level === 'HIGH' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                            {m.confidence_pct}%
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 text-center">
+                          <button
+                            onClick={() => handleAdopt(m)}
+                            disabled={adoptedIds[m.id]}
+                            className={`px-2.5 py-1 rounded text-[11px] cursor-pointer ${adoptedIds[m.id] ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                          >
+                            {adoptedIds[m.id] ? '已采纳' : '采纳入库'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {extractRes.clarification_questions?.length > 0 && (
+                <div className="bg-amber-50/70 rounded-xl border border-amber-200 p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-amber-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    自动生成的《二次业务澄清追问清单》（提升 Mapping 准确度至 95%+）
+                  </h3>
+                  {extractRes.clarification_questions.map((q: any, i: number) => (
+                    <div key={i} className="text-xs text-amber-900 bg-white/80 p-2.5 rounded-lg border border-amber-200">
+                      <b>[{q.field}]</b> {q.question}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PILLAR 2: POLICY -> DQ RULES & GOVERNANCE */}
+      {tab === 'policy_dq' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-800">输入监管发文条款（AI 自动编译 DuckDB SQL 检核规则并触发监管数据治理）</h2>
+              <button
+                onClick={handleCompileDq}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>编译规则并立即沙箱跑批</span>
+              </button>
+            </div>
+            <textarea
+              value={policyText}
+              onChange={(e) => setPolicyText(e.target.value)}
+              rows={4}
+              className="w-full text-xs p-3 rounded-lg border border-slate-200 bg-slate-50"
+            />
+          </div>
+
+          {dqRes && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-semibold text-slate-800">
+                  已编译执行 {dqRes.compiled_rule_count} 条规则 · 检出 <span className="text-rose-600">{dqRes.total_governance_issues}</span> 笔监管数据治理问题
+                </div>
+                <button
+                  onClick={handleDispatchTickets}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>一键派发数据治理工单</span>
+                </button>
+              </div>
+              {dispatchMsg && (
+                <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>{dispatchMsg}</span>
+                </div>
+              )}
+              <div className="space-y-2.5">
+                {(dqRes.rules || []).map((r: any) => (
+                  <div key={r.rule_id} className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900">{r.rule_id} · {r.title}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.issue_count > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {r.issue_count > 0 ? `检出 ${r.issue_count} 笔问题` : '全部合规'}
+                      </span>
+                    </div>
+                    <div className="text-slate-600">治理路径：<b>{r.governance_path}</b> · 责任部门：{r.owner_dept}</div>
+                    <pre className="text-[11px] font-mono bg-slate-900 text-emerald-300 p-2 rounded overflow-x-auto">{r.sql}</pre>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PILLAR 3: 5-WAY DIFF TRIAGE & MANUAL LEDGER BUILDER */}
+      {tab === 'diff_ledger' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-800">
+              数据测试差异五维智能定性（区分：历史报错 / 加工逻辑错 / 人为考核调表 / 线下手工台账缺失 / 时点差异）
+            </h2>
+            <div className="space-y-2.5">
+              {(triage?.cases || []).map((c: any) => (
+                <div key={c.diff_id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-slate-900">
+                      {c.diff_id} · {c.report} <span className="font-mono text-slate-500">({c.metric_or_key})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-slate-700">差异额：¥{Number(c.diff_amt).toLocaleString()}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${CAUSE_STYLE[c.root_cause_code] || 'bg-slate-100'}`}>
+                        {c.root_cause_label}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-slate-600"><b>AI 证据：</b>{c.ai_evidence}</div>
+                  <div className="text-blue-700"><b>处置路径：</b>{c.recommended_action}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Dedicated Manual Ledger Builder */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <Database className="w-4 h-4 text-amber-600" />
+                专用补录台账系统构建器（解决线下手工台账数据缺失问题）
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
+              <input
+                value={newLedgerName}
+                onChange={(e) => setNewLedgerName(e.target.value)}
+                placeholder="补录表英文名"
+                className="text-xs border border-slate-200 rounded px-2.5 py-1.5 bg-white font-mono"
+              />
+              <input
+                value={newLedgerTitle}
+                onChange={(e) => setNewLedgerTitle(e.target.value)}
+                placeholder="补录台账中文名称"
+                className="text-xs border border-slate-200 rounded px-2.5 py-1.5 bg-white"
+              />
+              <input
+                value={newLedgerDept}
+                onChange={(e) => setNewLedgerDept(e.target.value)}
+                placeholder="补录责任部门"
+                className="text-xs border border-slate-200 rounded px-2.5 py-1.5 bg-white"
+              />
+              <button
+                onClick={handleCreateLedger}
+                className="flex items-center justify-center gap-1 px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>一键生成专用补录表 & DDL</span>
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {ledgers.map((lg: any) => (
+                <div key={lg.ledger_id} className="p-3.5 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-slate-900">{lg.ledger_id} · {lg.display_name}</span>
+                      <span className="ml-2 font-mono text-blue-600">{lg.table_name}</span>
+                      <span className="ml-2 text-slate-400">({lg.owner_dept})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`/api/core-prod/ledgers/${lg.ledger_id}/template.xlsx`}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                        <span>下载 Excel 补录模板</span>
+                      </a>
+                    </div>
+                  </div>
+                  <pre className="text-[11px] font-mono bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto">
+                    {lg.ddl_sql}
+                  </pre>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="text-slate-500">在线补录一条测试记录：</span>
+                    <input
+                      value={quickBizKey}
+                      onChange={(e) => setQuickBizKey(e.target.value)}
+                      className="text-xs border border-slate-200 rounded px-2 py-1 w-28 font-mono"
+                    />
+                    <input
+                      value={quickAmt}
+                      onChange={(e) => setQuickAmt(e.target.value)}
+                      className="text-xs border border-slate-200 rounded px-2 py-1 w-28 font-mono"
+                    />
+                    <button
+                      onClick={() => handleAddRecord(lg.ledger_id)}
+                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-xs cursor-pointer"
+                    >
+                      写入补录台账 (当前 {lg.records?.length || 0} 条)
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PILLAR 4: PROCESS ASSET REUSE HUB */}
+      {tab === 'assets' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-800">项目过程资产沉淀与跨项目复用中心</h2>
+            <div className="flex items-center gap-2">
+              <input
+                value={assetQuery}
+                onChange={(e) => {
+                  setAssetQuery(e.target.value);
+                  loadAssets(e.target.value);
+                }}
+                placeholder="检索 Mapping / 规则 / 补录表..."
+                className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 w-48"
+              />
+              <button
+                onClick={handleHarvestAssets}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>一键沉淀本项目过程资产</span>
+              </button>
+            </div>
+          </div>
+          {harvestMsg && (
+            <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg">
+              {harvestMsg}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {assets.map((a: any) => (
+              <div key={a.asset_id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[10px] font-semibold">
+                    {a.category}
+                  </span>
+                  <span className="text-[11px] text-slate-400">已复用 {a.reuse_count} 个项目 · {a.created_at}</span>
+                </div>
+                <div className="font-semibold text-slate-900">{a.title}</div>
+                <div className="text-slate-600">{a.summary}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* PILLAR 5: AI DELIVERY DOCUMENT FACTORY */}
+      {tab === 'docs' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">AI 项目交付文档一键编撰工厂（6 大核心 Word 交付物）</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              自动提取沙箱中最新的访谈 Mapping、发文治理结果、五维差异定性与补录台账 DDL，直接生成标准 `.docx` 交付文档。
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {docTemplates.map((tpl: any) => (
+              <div key={tpl.doc_type} className="p-4 rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
+                    {tpl.phase}
+                  </span>
+                  <div className="text-sm font-bold text-slate-900 mt-2">{tpl.title}</div>
+                </div>
+                <a
+                  href={`/api/core-prod/docs/${tpl.doc_type}/export.docx`}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>一键生成并下载 .docx</span>
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
