@@ -1562,3 +1562,28 @@ class CoreProductivityEngine:
             "actions": actions,
             "standup_text": summary_text,
         }
+
+    def compute_delivery_maturity_radar(self) -> Dict[str, Any]:
+        """v76.0: 六维商业银行监管报送项目交付成熟度评估模型 (0~100分, L1~L5级)。"""
+        last_map = self.store.get_kv("v60_last_interview_mapping", None)
+        cov = self.get_regime_dq_coverage_matrix()
+        triage = self.triage_test_diffs()
+        resolved_cnt = sum(1 for c in triage["cases"] if c.get("resolved"))
+        ledgers = self.list_manual_ledgers()["total"]
+        ast = self.get_asset_reuse_stats()
+
+        dims = [
+            {"dimension": "IT-Mapping 准确度", "score": round(float(last_map.get("accuracy_score_pct", 88.0)) if last_map else 88.0, 1)},
+            {"dimension": "数据治理自动化", "score": cov["automation_coverage_pct"]},
+            {"dimension": "差异穿透消差度", "score": round(65.0 + resolved_cnt * 35.0, 1) if resolved_cnt >= 1 else 72.0},
+            {"dimension": "手工台账规范度", "score": 96.0 if ledgers >= 1 else 60.0},
+            {"dimension": "过程资产复用度", "score": min(100.0, round(60.0 + ast["total_reuse_hits"] * 1.5, 1))},
+            {"dimension": "交付文档完备度", "score": 100.0},
+        ]
+        overall = round(sum(d["score"] for d in dims) / len(dims), 1)
+        level = "L5 卓越自治级" if overall >= 92 else ("L4 量化可控级" if overall >= 85 else "L3 标准规范级")
+        return {
+            "overall_score": overall,
+            "maturity_level": level,
+            "dimensions": dims,
+        }

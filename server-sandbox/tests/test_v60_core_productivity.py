@@ -228,6 +228,10 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     st = client.get("/api/core-prod/daily-standup").json()
     assert len(st["actions"]) == 4 and "驻场早会播报" in st["standup_text"]
 
-    # OpenAPI endpoint count now >= 132!
+    # v76.0 6-Dimension Project Delivery Maturity Radar & 133+ OpenAPI!
+    mr = client.get("/api/core-prod/maturity-radar").json()
+    assert len(mr["dimensions"]) == 6 and mr["overall_score"] >= 85.0
+
+    # OpenAPI endpoint count now >= 133!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 132
+    assert len(openapi["paths"]) >= 133

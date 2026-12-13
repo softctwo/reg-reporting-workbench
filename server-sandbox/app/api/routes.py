@@ -1650,4 +1650,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_daily_standup() -> Dict[str, Any]:
         return core_prod.generate_daily_standup_brief()
 
+    @r.get("/core-prod/maturity-radar")
+    def cp_maturity_radar() -> Dict[str, Any]:
+        return core_prod.compute_delivery_maturity_radar()
+
     return r

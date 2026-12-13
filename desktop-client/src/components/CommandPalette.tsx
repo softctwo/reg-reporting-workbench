@@ -198,7 +198,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
           <span>快捷键：Cmd+K / Ctrl+K 打开 · ESC 关闭</span>
-          <span>RegPilot SDD v75.0</span>
+          <span>RegPilot SDD v76.0</span>
         </div>
       </div>
     </div>

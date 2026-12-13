@@ -88,6 +88,7 @@ export function CoreProductivityView({
 
   // Pillar 5: Delivery Doc Factory
   const [docTemplates, setDocTemplates] = useState<any[]>([]);
+  const [maturity, setMaturity] = useState<any>(null);
 
   const loadDiffAndLedgers = async () => {
     const [tr, lgs] = await Promise.all([
@@ -108,8 +109,12 @@ export function CoreProductivityView({
   };
 
   const loadDocs = async () => {
-    const res = await apiGet<{ templates: any[] }>('/api/core-prod/docs/templates');
+    const [res, mat] = await Promise.all([
+      apiGet<{ templates: any[] }>('/api/core-prod/docs/templates'),
+      apiGet('/api/core-prod/maturity-radar'),
+    ]);
     setDocTemplates(res.templates || []);
+    setMaturity(mat);
   };
 
   useEffect(() => {
@@ -327,7 +332,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v75.0 · 132+ API 旗舰里程碑
+              SDD v76.0 · 133+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1150,6 +1155,24 @@ export function CoreProductivityView({
               </div>
             ))}
           </div>
+          {maturity && (
+            <div className="mt-4 pt-4 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-800">v76 · 六维项目交付成熟度评估</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                  {maturity.overall_score} 分 · {maturity.maturity_level}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
+                {(maturity.dimensions || []).map((d: any) => (
+                  <div key={d.dimension} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <div className="text-slate-500 text-[11px]">{d.dimension}</div>
+                    <div className="text-base font-bold text-blue-600 mt-0.5">{d.score}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
