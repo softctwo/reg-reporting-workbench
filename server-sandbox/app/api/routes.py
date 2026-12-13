@@ -1832,4 +1832,54 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             "schema_verification": schema_verify,
         }
 
+    # --- v84.0: Subtitle (.srt/.vtt) Upload Pipeline, ASR Rules Export & Branch Reminder/Summary Docx ---
+
+    @r.post("/core-prod/asr/upload-subtitle")
+    async def cp_asr_upload_subtitle(
+        file: UploadFile = File(...),
+        target_table: str = Form("rpt_east5_xdjj"),
+    ) -> Dict[str, Any]:
+        raw = await file.read()
+        asr_res = asr_opt.parse_subtitle_and_correct(file.filename or "meeting.srt", raw)
+        parsed = core_prod.parse_speaker_transcript(asr_res["corrected_transcript"], target_table=target_table)
+        schema_verify = core_prod.verify_interview_mappings_against_schema(parsed.get("mappings", []))
+        audit.record(
+            "02_metadata_analyst",
+            "UPLOAD_SUBTITLE_ASR_PIPELINE",
+            file.filename or "meeting.srt",
+            "SUCCESS",
+            {"lines": asr_res["subtitle_lines_extracted"], "fixes": asr_res["correction_count"], "fields": parsed["extracted_count"]},
+        )
+        return {
+            "asr_correction": asr_res,
+            "mapping_extraction": parsed,
+            "schema_verification": schema_verify,
+        }
+
+    @r.get("/core-prod/asr/rules/export.json")
+    def cp_asr_export_rules() -> Dict[str, Any]:
+        return asr_opt.export_phonetic_rules_bundle()
+
+    @r.post("/core-prod/ledgers/{ledger_id}/remind-pending")
+    def cp_remind_pending_branches(ledger_id: str) -> Dict[str, Any]:
+        try:
+            res = core_prod.remind_pending_branches(ledger_id)
+            audit.record("desktop-user", "REMIND_PENDING_BRANCHES", ledger_id, "SUCCESS", {"pending": res["pending_count"]})
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @r.get("/core-prod/ledgers/{ledger_id}/summary-report.docx")
+    def cp_branch_summary_docx(ledger_id: str) -> Response:
+        try:
+            payload = core_prod.export_branch_ledger_summary_docx(ledger_id)
+            audit.record("10_delivery_doc_writer", "EXPORT_BRANCH_LEDGER_SUMMARY", ledger_id, "SUCCESS", {})
+            return Response(
+                content=payload,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": f'attachment; filename="RegPilot_{ledger_id}_Branch_Summary.docx"'},
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     return r

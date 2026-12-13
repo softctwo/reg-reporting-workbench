@@ -266,3 +266,30 @@ print("Whisper LoRA banking-regulatory pipeline initialized cleanly.")
             zf.writestr("finetune_whisper_lora.py", kit["finetune_script_py"])
             zf.writestr("README_FINETUNE.md", readme)
         return buf.getvalue()
+
+    def parse_subtitle_and_correct(self, filename: str, raw_bytes: bytes) -> Dict[str, Any]:
+        """v84.0: 解析 .srt / .vtt / .txt 会议转写字幕文件，清洗时间轴并自动执行金融元数据纠偏。"""
+        text = raw_bytes.decode("utf-8", errors="replace")
+        cleaned_lines: List[str] = []
+        timecode_re = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}")
+        for raw_ln in text.splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.upper() == "WEBVTT" or ln.isdigit() or timecode_re.match(ln):
+                continue
+            cleaned_lines.append(ln)
+        merged = "\n".join(cleaned_lines)
+        corrected = self.correct_asr_transcript(merged)
+        return {
+            "source_filename": filename,
+            "subtitle_lines_extracted": len(cleaned_lines),
+            **corrected,
+        }
+
+    def export_phonetic_rules_bundle(self) -> Dict[str, Any]:
+        """v84.0: 导出可跨银行项目复用的 ASR 音近纠偏词典 JSON 资产包。"""
+        data = self.list_phonetic_rules()
+        return {
+            "schema_version": "regpilot.asr_phonetic_rules.v1",
+            "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            **data,
+        }

@@ -54,6 +54,7 @@ export function CoreProductivityView({
   const [govStrategy, setGovStrategy] = useState<any>(null);
   const [consistencyGate, setConsistencyGate] = useState<any>(null);
   const [branchStatusMap, setBranchStatusMap] = useState<Record<string, any>>({});
+  const [branchRemindMap, setBranchRemindMap] = useState<Record<string, string>>({});
   const [generatedEtl, setGeneratedEtl] = useState<any>(null);
   const [etlDialect, setEtlDialect] = useState('GaussDB/PG');
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
@@ -258,6 +259,25 @@ export function CoreProductivityView({
     setCustomRight('');
   };
 
+  const handleUploadSubtitleFile = async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('target_table', 'rpt_east5_xdjj');
+    const resp = await fetch('/api/core-prod/asr/upload-subtitle', { method: 'POST', body: fd });
+    const data = await resp.json();
+    setAsrCorrectRes(data.asr_correction);
+    if (data.asr_correction?.corrected_transcript) {
+      setInterviewNotes(data.asr_correction.corrected_transcript);
+    }
+    setExtractRes(data.mapping_extraction);
+    setSchemaVerifyRes(data.schema_verification);
+  };
+
+  const handleRemindPendingBranches = async (ledgerId: string) => {
+    const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/remind-pending`, {});
+    setBranchRemindMap((prev) => ({ ...prev, [ledgerId]: res.reminder_text }));
+  };
+
   const handleDispatchBranches = async (ledgerId: string) => {
     const res = await apiPost<any>(`/api/core-prod/ledgers/${ledgerId}/dispatch-branches`, {
       branches: ['总行营业部', '上海分行', '苏州分行', '南京分行'],
@@ -438,7 +458,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v83.0 · 152+ API 旗舰里程碑
+              SDD v84.0 · 156+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -606,6 +626,19 @@ export function CoreProductivityView({
                     }}
                   />
                 </label>
+                <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-medium cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>上传 .srt/.vtt 字幕 (v84)</span>
+                  <input
+                    type="file"
+                    accept=".srt,.vtt,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadSubtitleFile(f);
+                    }}
+                  />
+                </label>
                 <button
                   onClick={handleRunAsrPipeline}
                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
@@ -700,6 +733,14 @@ export function CoreProductivityView({
                 <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800">
                   <span>🎙️ 银行监管领域 ASR 三层优化套件（热词 {asrKit.hotwords.total_hotwords} 个 · 金标准样本 {asrKit.loraKit.sample_count} 条）</span>
                   <div className="flex items-center gap-2">
+                    <a
+                      href="/api/core-prod/asr/rules/export.json"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium"
+                    >
+                      导出纠偏词典 JSON
+                    </a>
                     <a
                       href="/api/core-prod/asr/lora-kit.zip"
                       className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium"
@@ -1204,10 +1245,29 @@ export function CoreProductivityView({
                   )}
                   {branchStatusMap[lg.ledger_id] && (
                     <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200 space-y-1.5">
-                      <div className="font-semibold text-sky-900 flex justify-between">
+                      <div className="font-semibold text-sky-900 flex flex-wrap items-center justify-between gap-2">
                         <span>分行外发填报进度（已完成 {branchStatusMap[lg.ledger_id].submitted_branches}/{branchStatusMap[lg.ledger_id].total_branches} · {branchStatusMap[lg.ledger_id].completion_pct}%）</span>
-                        <span className="font-mono">已汇总 ¥{Number(branchStatusMap[lg.ledger_id].total_submitted_amt).toLocaleString()}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono">已汇总 ¥{Number(branchStatusMap[lg.ledger_id].total_submitted_amt).toLocaleString()}</span>
+                          <button
+                            onClick={() => handleRemindPendingBranches(lg.ledger_id)}
+                            className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-medium cursor-pointer"
+                          >
+                            一键催办未提交分行 (v84)
+                          </button>
+                          <a
+                            href={`/api/core-prod/ledgers/${lg.ledger_id}/summary-report.docx`}
+                            className="px-2 py-0.5 rounded bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-medium"
+                          >
+                            导出分行汇总报告 .docx
+                          </a>
+                        </div>
                       </div>
+                      {branchRemindMap[lg.ledger_id] && (
+                        <pre className="text-[11px] whitespace-pre-wrap bg-amber-50 border border-amber-200 text-amber-900 p-2 rounded">
+                          {branchRemindMap[lg.ledger_id]}
+                        </pre>
+                      )}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                         {(branchStatusMap[lg.ledger_id].tasks || []).map((t: any) => (
                           <div key={t.branch} className="bg-white px-2.5 py-1.5 rounded border border-sky-100 flex justify-between text-[11px]">

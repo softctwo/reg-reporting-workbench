@@ -1898,3 +1898,56 @@ class CoreProductivityEngine:
             "total_submitted_amt": total_amt,
             "tasks": tasks,
         }
+
+    def remind_pending_branches(self, ledger_id: str) -> Dict[str, Any]:
+        """v84.0: 自动识别未提交分行并生成企微/飞书一键催办通知文案与明细清单。"""
+        st = self.get_branch_ledger_status(ledger_id)
+        if not st["tasks"]:
+            st = self.dispatch_branch_ledger_tasks(ledger_id)
+        pending = [t for t in st["tasks"] if t["status"] != "SUBMITTED"]
+        branch_names = [t["branch"] for t in pending]
+        deadline = pending[0]["deadline"] if pending else "2026-12-31 18:00"
+        notice = (
+            f"【监管报送补录催办 · {ledger_id} ({st['table_name']})】\n"
+            f"截至当前已完成 {st['submitted_branches']}/{st['total_branches']} 家机构（完成率 {st['completion_pct']}%）。\n"
+            + (
+                f"请以下 {len(pending)} 家未提交分行负责人于 {deadline} 前通过专属链接完成补录并提交复核："
+                + "、".join(branch_names)
+                if pending
+                else "全部机构均已完成补录提交，无需催办。"
+            )
+        )
+        return {
+            "ledger_id": ledger_id,
+            "pending_count": len(pending),
+            "pending_branches": pending,
+            "reminder_text": notice,
+            "dispatched_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    def export_branch_ledger_summary_docx(self, ledger_id: str) -> bytes:
+        """v84.0: 生成正式 Word 版《多分支机构专项补录台账汇总与消差核销报告.docx》。"""
+        st = self.get_branch_ledger_status(ledger_id)
+        if not st["tasks"]:
+            st = self.dispatch_branch_ledger_tasks(ledger_id)
+        doc = Document()
+        doc.add_heading(f"多分支机构专项补录台账汇总与核销报告（{ledger_id}）", level=1)
+        doc.add_paragraph(
+            f"物理表名：{st['table_name']} | 填报完成率：{st['submitted_branches']}/{st['total_branches']} "
+            f"({st['completion_pct']}%) | 合计补录金额：¥{st['total_submitted_amt']:,.2f}"
+        )
+        tbl = doc.add_table(rows=1, cols=5)
+        for idx, title in enumerate(["机构名称", "填报状态", "补录笔数", "补录金额(元)", "截止时间"]):
+            tbl.rows[0].cells[idx].text = title
+        for t in st["tasks"]:
+            row = tbl.add_row().cells
+            row[0].text = str(t["branch"])
+            row[1].text = "已提交" if t["status"] == "SUBMITTED" else "待催办"
+            row[2].text = str(t["submitted_rows"])
+            row[3].text = f"{float(t['submitted_amt']):,.2f}"
+            row[4].text = str(t["deadline"])
+        doc.add_heading("合规复核与签字确认", level=2)
+        doc.add_paragraph("总行风控/监管报送牵头人签字：________________    日期：________________")
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()

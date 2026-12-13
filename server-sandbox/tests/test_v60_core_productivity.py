@@ -333,6 +333,33 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     assert pipe["mapping_extraction"]["extracted_count"] == 2
     assert pipe["schema_verification"]["total_checked"] == 2
 
-    # OpenAPI endpoint count now >= 152!
+    # v84.0 Subtitle (.srt/.vtt) Upload Pipeline, ASR Rules Export & Branch Reminder/Summary Docx (156+ OpenAPI!)
+    srt_content = (
+        "1\n"
+        "00:00:05,000 --> 00:00:10,000\n"
+        "科技部-王工：意思特5.0的贷款余额从欧迪斯考龙的普林西波保映射到 dkye\n\n"
+        "2\n"
+        "00:00:12,000 --> 00:00:18,000\n"
+        "绿色金融部-陈经理：绿色金融标识目前在手工 Excel 台账里维护\n"
+    ).encode("utf-8")
+    sub_res = client.post(
+        "/api/core-prod/asr/upload-subtitle",
+        files={"file": ("interview.srt", srt_content, "text/plain")},
+        data={"target_table": "rpt_east5_xdjj"},
+    ).json()
+    assert sub_res["asr_correction"]["subtitle_lines_extracted"] == 2
+    assert sub_res["asr_correction"]["correction_count"] >= 3
+    assert sub_res["mapping_extraction"]["extracted_count"] == 2
+
+    rules_exp = client.get("/api/core-prod/asr/rules/export.json").json()
+    assert rules_exp["schema_version"] == "regpilot.asr_phonetic_rules.v1" and rules_exp["total_count"] >= 25
+
+    rem = client.post("/api/core-prod/ledgers/LDG-001/remind-pending").json()
+    assert rem["pending_count"] >= 1 and "监管报送补录催办" in rem["reminder_text"]
+
+    sum_doc = client.get("/api/core-prod/ledgers/LDG-001/summary-report.docx")
+    assert sum_doc.status_code == 200 and sum_doc.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 156!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 152
+    assert len(openapi["paths"]) >= 156
