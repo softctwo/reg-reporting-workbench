@@ -179,6 +179,16 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     snap = client.get("/api/core-prod/snapshot/export.json").json()
     assert snap["snapshot_version"] == "regpilot-core-prod/v66"
 
-    # OpenAPI endpoint count now >= 120!
+    # v67.0 Readiness Checklist, DQ Auto-Fix SQL & Excel Workpapers ZIP (123+ OpenAPI!)
+    rdy = client.get("/api/core-prod/readiness-checklist").json()
+    assert rdy["total_steps"] == 5 and rdy["readiness_pct"] == 100.0
+
+    fixes = client.post("/api/core-prod/policy/suggest-fix", json={"rules": dq["rules"]}).json()
+    assert fixes["suggestion_count"] >= 1 and "UPDATE" in fixes["suggestions"][0]["fix_sql"]
+
+    xl_zip = client.get("/api/core-prod/excel-pack.zip")
+    assert xl_zip.status_code == 200 and xl_zip.content[:4] == b"PK\x03\x04"
+
+    # OpenAPI endpoint count now >= 123!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 120
+    assert len(openapi["paths"]) >= 123

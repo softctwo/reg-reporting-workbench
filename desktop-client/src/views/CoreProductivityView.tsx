@@ -57,7 +57,9 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       '4. EAST 5.0 欠息金额须同时涵盖表内应收利息与表外应收未收利息。'
   );
   const [dqRes, setDqRes] = useState<any>(null);
+  const [dqFixRes, setDqFixRes] = useState<any>(null);
   const [dispatchMsg, setDispatchMsg] = useState('');
+  const [readiness, setReadiness] = useState<any>(null);
 
   // Pillar 3: 5-Way Diff Triage & Manual Ledger Builder
   const [triage, setTriage] = useState<any>(null);
@@ -102,6 +104,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
+    apiGet('/api/core-prod/readiness-checklist').then(setReadiness).catch(() => {});
     if (tab === 'diff_ledger') loadDiffAndLedgers();
     else if (tab === 'assets') loadAssets();
     else if (tab === 'docs') loadDocs();
@@ -173,6 +176,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       const res = await apiPost<any>('/api/core-prod/autopilot/run', {});
       setAutopilotRes(res);
       if (res.roi) setRoi(res.roi);
+      apiGet('/api/core-prod/readiness-checklist').then(setReadiness).catch(() => {});
       if (tab === 'diff_ledger') await loadDiffAndLedgers();
       else if (tab === 'assets') await loadAssets();
     } finally {
@@ -248,6 +252,12 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
     setDispatchMsg(`已自动派发 ${res.dispatched_count} 条监管数据治理工单至多项目缺陷看板！`);
   };
 
+  const handleSuggestDqFix = async () => {
+    if (!dqRes?.rules) return;
+    const res = await apiPost('/api/core-prod/policy/suggest-fix', { rules: dqRes.rules });
+    setDqFixRes(res);
+  };
+
   const handleCreateLedger = async () => {
     if (!newLedgerName.trim() || !newLedgerTitle.trim()) return;
     await apiPost('/api/core-prod/ledgers', {
@@ -287,7 +297,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v66.0 · 120+ API 全景版
+              SDD v67.0 · 123+ API 智能交付版
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -316,6 +326,37 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 <div className="font-bold text-indigo-700">Step {st.step} · {st.name}</div>
                 <div className="text-slate-600 mt-1">{st.summary}</div>
               </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* v67 5-Step Readiness Bar */}
+      {readiness && (
+        <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-800">五大核心环节交付就绪进度</span>
+            <span className="font-bold text-blue-600">
+              {readiness.completed_steps}/{readiness.total_steps} ({readiness.readiness_pct}%)
+            </span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-blue-600 transition-all duration-300"
+              style={{ width: `${readiness.readiness_pct}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(readiness.items || []).map((it: any) => (
+              <span
+                key={it.id}
+                className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                  it.done ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'
+                }`}
+              >
+                {it.done ? '✓ ' : '○ '}
+                {it.label}
+              </span>
             ))}
           </div>
         </div>
@@ -570,6 +611,12 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                   已编译执行 {dqRes.compiled_rule_count} 条规则 · 检出 <span className="text-rose-600">{dqRes.total_governance_issues}</span> 笔监管数据治理问题
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleSuggestDqFix}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+                  >
+                    AI 生成修复 SQL (v67)
+                  </button>
                   <a
                     href="/api/core-prod/policy/export-rules.sql"
                     className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
@@ -590,6 +637,17 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>{dispatchMsg}</span>
+                </div>
+              )}
+              {dqFixRes && dqFixRes.suggestions?.length > 0 && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 space-y-2 text-xs">
+                  <div className="font-semibold text-indigo-900">AI 自动生成的监管数据治理修复 SQL 建议：</div>
+                  {dqFixRes.suggestions.map((s: any) => (
+                    <div key={s.rule_id} className="space-y-1">
+                      <div className="font-medium text-slate-800">{s.rule_id} · {s.title}（{s.issue_count} 笔）</div>
+                      <pre className="text-[11px] font-mono bg-slate-900 text-sky-300 p-2 rounded overflow-x-auto">{s.fix_sql}</pre>
+                    </div>
+                  ))}
                 </div>
               )}
               <div className="space-y-2.5">
@@ -908,6 +966,13 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
               >
                 导出项目快照 (.json)
+              </a>
+              <a
+                href="/api/core-prod/excel-pack.zip"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>全套 Excel 底稿打包 (.zip)</span>
               </a>
               <a
                 href="/api/core-prod/docs/bundle.zip"

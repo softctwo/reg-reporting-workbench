@@ -1573,4 +1573,24 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     def cp_export_full_snapshot() -> Dict[str, Any]:
         return core_prod.export_full_snapshot_json()
 
+    # --- v67.0: Readiness Checklist, DQ Auto-Fix SQL & Excel Workpapers ZIP ---
+
+    @r.get("/core-prod/readiness-checklist")
+    def cp_readiness_checklist() -> Dict[str, Any]:
+        return core_prod.get_readiness_checklist()
+
+    @r.post("/core-prod/policy/suggest-fix")
+    def cp_policy_suggest_fix(body: DispatchGovernanceBody) -> Dict[str, Any]:
+        return core_prod.suggest_dq_fix_sql(body.rules)
+
+    @r.get("/core-prod/excel-pack.zip")
+    def cp_export_excel_pack_zip() -> Response:
+        payload = core_prod.export_excel_workpapers_zip()
+        audit.record("10_delivery_doc_writer", "EXPORT_EXCEL_WORKPAPERS_ZIP", "RegPilot_Excel_Workpapers.zip", "SUCCESS", {})
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Excel_Workpapers.zip"'},
+        )
+
     return r

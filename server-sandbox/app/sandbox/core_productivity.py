@@ -1250,3 +1250,79 @@ class CoreProductivityEngine:
             "manual_ledgers": self.list_manual_ledgers(),
             "asset_stats": self.get_asset_reuse_stats(),
         }
+
+    # ------------------------------------------------------------------
+    # v67.0 5-Pillar Readiness Checklist, DQ Auto-Fix SQL & Excel Workpapers ZIP
+    # ------------------------------------------------------------------
+    def get_readiness_checklist(self) -> Dict[str, Any]:
+        """v67-1: 实时评估五大核心实施环节的交付就绪度 (0~100%)。"""
+        last_map = self.store.get_kv("v60_last_interview_mapping", None)
+        last_dq = self.store.get_kv("v60_last_policy_dq", None)
+        triage = self.triage_test_diffs()
+        resolved_cnt = sum(1 for c in triage["cases"] if c.get("resolved"))
+        assets_cnt = self.list_reusable_assets()["total"]
+        ledgers_cnt = self.list_manual_ledgers()["total"]
+
+        items = [
+            {"id": "R1", "label": "需求访谈已抽取 IT-Mapping", "done": bool(last_map and last_map.get("extracted_count", 0) > 0)},
+            {"id": "R2", "label": "监管发文已编译执行 SQL 校验规则", "done": bool(last_dq and last_dq.get("compiled_rule_count", 0) > 0)},
+            {"id": "R3", "label": "手工台账差异已物化消差", "done": resolved_cnt >= 1},
+            {"id": "R4", "label": "专用补录台账体系已建立", "done": ledgers_cnt >= 1},
+            {"id": "R5", "label": "项目过程资产已沉淀入复用库", "done": assets_cnt >= 5},
+        ]
+        done_cnt = sum(1 for i in items if i["done"])
+        return {
+            "completed_steps": done_cnt,
+            "total_steps": len(items),
+            "readiness_pct": round(done_cnt / len(items) * 100.0, 1),
+            "items": items,
+        }
+
+    def suggest_dq_fix_sql(self, rules: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """v67-2: 针对监管发文检核失败的规则，AI 自动生成可审阅的修复 SQL 草案。"""
+        suggestions: List[Dict[str, Any]] = []
+        for r in rules:
+            if int(r.get("issue_count", 0)) <= 0:
+                continue
+            rid = str(r.get("rule_id", ""))
+            if rid == "POL-DQ-001":
+                fix_sql = "UPDATE rpt_east5_xdjj SET industry_code = 'F5199' WHERE industry_code IS NULL OR TRIM(industry_code) = '';"
+            elif rid == "POL-DQ-002":
+                fix_sql = "UPDATE rdm_loan_detail SET five_class = '次级' WHERE overdue_days > 90 AND five_class = '正常';"
+            elif rid == "POL-DQ-003":
+                fix_sql = "-- 高危大额暴露禁止直接篡改余额，请在授信系统核实合规质押缓释品后重新计量净暴露\nSELECT loan_id, cust_name, principal_bal FROM rdm_loan_detail WHERE principal_bal > 18000000;"
+            elif rid == "POL-DQ-004":
+                fix_sql = "UPDATE rpt_east5_xdjj e SET qxje = (SELECT total_int_due FROM rdm_loan_detail r WHERE r.loan_id = e.xdjjh);"
+            else:
+                fix_sql = f"-- 请结合责任部门 {r.get('owner_dept','数据治理组')} 在源头系统补录缺失字段"
+            suggestions.append(
+                {
+                    "rule_id": rid,
+                    "title": r.get("title", ""),
+                    "issue_count": r.get("issue_count", 0),
+                    "fix_sql": fix_sql,
+                }
+            )
+        return {"suggestion_count": len(suggestions), "suggestions": suggestions}
+
+    def export_excel_workpapers_zip(self) -> bytes:
+        """v67-3: 一键打包全套 Excel 实施底稿 (.zip)：IT-Mapping评审表 + 五维差异台账 + 补录模板。"""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            # 1. Interview IT-Mapping .xlsx
+            zf.writestr("01_IT_Mapping_评审草案.xlsx", self.export_interview_mapping_xlsx())
+            # 2. 5-Way Diff Triage .xlsx
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "五维差异定性台账"
+            ws.append(["差异编号", "报表/表名", "指标/主键", "新系统值", "历史/旧值", "差异额", "五维根因定性", "AI证据", "处置建议"])
+            for c in self.triage_test_diffs()["cases"]:
+                ws.append([c["diff_id"], c["report"], c["metric_or_key"], c["new_sys_val"], c["hist_or_legacy_val"], c["diff_amt"], c["root_cause_label"], c["ai_evidence"], c["recommended_action"]])
+            diff_buf = io.BytesIO()
+            wb.save(diff_buf)
+            zf.writestr("02_数据测试差异五维定性台账.xlsx", diff_buf.getvalue())
+            # 3. Manual Ledger template .xlsx
+            ledgers = self.list_manual_ledgers()["ledgers"]
+            if ledgers:
+                zf.writestr(f"03_{ledgers[0]['table_name']}_补录模板.xlsx", self.export_manual_ledger_xlsx(ledgers[0]["ledger_id"]))
+        return buf.getvalue()
