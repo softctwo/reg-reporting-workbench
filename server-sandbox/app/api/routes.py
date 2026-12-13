@@ -257,6 +257,12 @@ class ImportAssetsBody(BaseModel):
     assets: List[Dict[str, Any]]
 
 
+class InterviewGenerateEtlBody(BaseModel):
+    mappings: List[Dict[str, Any]]
+    target_table: str = "rpt_east5_xdjj"
+    dialect: str = "GaussDB/PG"
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1473,5 +1479,32 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": 'attachment; filename="RegPilot_Regulator_Explanation_Letter.docx"'},
         )
+
+    # --- v63.0: Interview->ETL SQL, DQ Rules SQL Export, Diff Remediation Dispatch & Weekly Brief ---
+
+    @r.post("/core-prod/interview/generate-etl")
+    def cp_interview_generate_etl(body: InterviewGenerateEtlBody) -> Dict[str, Any]:
+        res = core_prod.generate_etl_from_interview_mappings(body.mappings, body.target_table, body.dialect)
+        audit.record("03_etl_synth_engineer", "INTERVIEW_TO_ETL_SQL", body.target_table, "SUCCESS", {"dialect": body.dialect, "fields": res["field_count"]})
+        return res
+
+    @r.get("/core-prod/policy/export-rules.sql")
+    def cp_export_dq_rules_sql() -> Response:
+        sql_text = core_prod.export_compiled_dq_rules_sql()
+        return Response(
+            content=sql_text.encode("utf-8"),
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="RegPilot_Policy_DQ_Rules.sql"'},
+        )
+
+    @r.post("/core-prod/diff/dispatch-remediation")
+    def cp_dispatch_diff_remediation() -> Dict[str, Any]:
+        res = core_prod.dispatch_diff_remediation_tickets()
+        audit.record("07_root_cause_attributor", "DISPATCH_DIFF_REMEDIATION", "Diff Triage Board", "SUCCESS", {"dispatched": res["dispatched_count"]})
+        return res
+
+    @r.get("/core-prod/weekly-brief")
+    def cp_weekly_brief() -> Dict[str, Any]:
+        return core_prod.generate_weekly_executive_brief()
 
     return r

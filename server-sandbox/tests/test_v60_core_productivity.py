@@ -136,6 +136,22 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     letter = client.get("/api/core-prod/diff/explanation-letter.docx")
     assert letter.status_code == 200 and letter.content[:4] == b"PK\x03\x04"
 
-    # OpenAPI endpoint count now >= 108!
+    # v63.0 End-to-End Automation: Interview->ETL, DQ Rules SQL, Diff Dispatch, Weekly Brief
+    etl = client.post(
+        "/api/core-prod/interview/generate-etl",
+        json={"mappings": ext["mappings"], "target_table": "rpt_east5_xdjj", "dialect": "GaussDB/PG"},
+    ).json()
+    assert "INSERT INTO rpt_east5_xdjj" in etl["etl_sql"] and etl["field_count"] == 3
+
+    dq_sql = client.get("/api/core-prod/policy/export-rules.sql")
+    assert dq_sql.status_code == 200 and "POL-DQ-" in dq_sql.text
+
+    rem = client.post("/api/core-prod/diff/dispatch-remediation").json()
+    assert rem["dispatched_count"] >= 2 and rem["skipped_historical_errors"] == 1
+
+    brief = client.get("/api/core-prod/weekly-brief").json()
+    assert "人天" in brief["markdown"]
+
+    # OpenAPI endpoint count now >= 112!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 108
+    assert len(openapi["paths"]) >= 112

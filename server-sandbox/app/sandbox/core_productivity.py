@@ -914,3 +914,130 @@ class CoreProductivityEngine:
         buf = io.BytesIO()
         doc.save(buf)
         return buf.getvalue()
+
+    # ------------------------------------------------------------------
+    # v63.0 End-to-End Automation: Interview->ETL, Rules SQL, Diff Dispatch, Brief
+    # ------------------------------------------------------------------
+    def generate_etl_from_interview_mappings(
+        self,
+        mappings: List[Dict[str, Any]],
+        target_table: str = "rpt_east5_xdjj",
+        dialect: str = "GaussDB/PG",
+    ) -> Dict[str, Any]:
+        """v63-1: 将访谈抽取的 IT-Mapping 直接编译为生产级多方言 ETL SQL 脚本。"""
+        src_tables: List[str] = []
+        select_lines: List[str] = []
+        for idx, m in enumerate(mappings):
+            st = str(m.get("source_table") or "ods_core_loan")
+            sf = str(m.get("source_field") or "col_x")
+            tf = str(m.get("target_field") or f"tgt_{idx}")
+            if st not in src_tables and not st.startswith("TBD"):
+                src_tables.append(st)
+            alias = f"t{src_tables.index(st) + 1}" if st in src_tables else "t1"
+            if dialect.lower().startswith("oracle"):
+                expr = f"NVL({alias}.{sf}, '')"
+            else:
+                expr = f"COALESCE({alias}.{sf}, '')"
+            select_lines.append(f"    {expr} AS {tf}  -- 来源:{st}.{sf} | 置信度:{m.get('confidence_pct', 90)}%")
+
+        if not src_tables:
+            src_tables = ["ods_core_loan"]
+        from_clause = f"FROM {src_tables[0]} t1"
+        join_lines = [
+            f"LEFT JOIN {tbl} t{i + 2} ON t1.loan_id = t{i + 2}.loan_id"
+            for i, tbl in enumerate(src_tables[1:])
+        ]
+        sql = "\n".join(
+            [
+                f"-- RegPilot SDD v63.0 自动生成生产级 ETL ({dialect})",
+                f"-- 目标表: {target_table} | 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                f"INSERT INTO {target_table}",
+                "SELECT",
+                ",\n".join(select_lines) if select_lines else "    t1.*",
+                from_clause,
+                *join_lines,
+                "WHERE t1.report_date = '${BIZ_DATE}';",
+            ]
+        )
+        return {
+            "target_table": target_table,
+            "dialect": dialect,
+            "source_tables": src_tables,
+            "field_count": len(mappings),
+            "etl_sql": sql,
+        }
+
+    def export_compiled_dq_rules_sql(self) -> str:
+        """v63-2: 导出监管发文编译出的可执行 SQL 检核脚本包。"""
+        dq = self.store.get_kv("v60_last_policy_dq", None) or self.compile_policy_to_dq_rules(
+            "行业分类码必填、逾期90天五级分类、表内外欠息完整"
+        )
+        lines = [
+            "-- =====================================================================",
+            f"-- RegPilot SDD v63.0 监管发文自动编译数据质量检核脚本 ({dq['regime']})",
+            f"-- 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 规则总数: {dq['compiled_rule_count']}",
+            "-- =====================================================================",
+            "",
+        ]
+        for r in dq.get("rules", []):
+            lines.append(f"-- [{r['rule_id']}] {r['title']}")
+            lines.append(f"-- 监管条款: {r.get('clause', '')}")
+            lines.append(f"-- 责任部门: {r.get('owner_dept', '')} | 治理路径: {r.get('governance_path', '')}")
+            lines.append(r["sql"].rstrip(";") + ";")
+            lines.append("")
+        return "\n".join(lines)
+
+    def dispatch_diff_remediation_tickets(self) -> Dict[str, Any]:
+        """v63-3: 按五维差异根因智能分流派发整改工单（历史错报仅报备，其余精准派单）。"""
+        triage = self.triage_test_diffs()
+        owner_map = {
+            "ETL_LOGIC_BUG": "监管报送ETL研发组",
+            "MANUAL_REG_ADJUSTMENT": "总行风险管理部(合规核查)",
+            "OFF_SYSTEM_LEDGER_GAP": "绿色金融部(补录台账建设)",
+            "TIMING_OR_CUTOFF_DIFF": "科技部批量调度组",
+        }
+        dispatched: List[Dict[str, Any]] = []
+        skipped_hist = 0
+        for c in triage["cases"]:
+            if c.get("resolved"):
+                continue
+            code = c["root_cause_code"]
+            if code == "HISTORICAL_REPORTING_ERROR":
+                skipped_hist += 1
+                continue
+            tk = self.tickets.create_ticket(
+                title=f"[差异整改-{c['root_cause_label']}] {c['report']} ({c['metric_or_key']})",
+                category="数据测试差异整改",
+                severity="HIGH" if code in ("MANUAL_REG_ADJUSTMENT", "ETL_LOGIC_BUG") else "MEDIUM",
+                owner=owner_map.get(code, "实施顾问"),
+                ref_key=c["diff_id"],
+            )
+            dispatched.append(tk)
+        return {
+            "dispatched_count": len(dispatched),
+            "skipped_historical_errors": skipped_hist,
+            "tickets": dispatched,
+        }
+
+    def generate_weekly_executive_brief(self) -> Dict[str, Any]:
+        """v63-4: 一键聚合五大核心中心最新战果，生成可直接发给行方领导与 PMO 的一页纸周报速报。"""
+        roi = self.get_roi_metrics()
+        triage = self.triage_test_diffs()
+        resolved_cnt = sum(1 for c in triage["cases"] if c.get("resolved"))
+        assets = self.list_reusable_assets()["total"]
+        ledgers = self.list_manual_ledgers()["total"]
+        md = "\n".join(
+            [
+                f"### 📊 2026Q4 监管报送项目实施周报一页纸速报（{datetime.now().strftime('%Y-%m-%d')}）",
+                f"- **AI 提效战果**：五大核心生产力引擎累计节省 **{roi['estimated_man_days_saved']} 人天**（综合提效 **{roi['efficiency_multiplier']}**）。",
+                f"- **需求访谈与 Mapping**：已采纳高置信度访谈映射 **{roi['adopted_interview_mappings']}** 字段，支持一键物理 Schema 实证探活与多方言 ETL 直出。",
+                f"- **测试差异五维定性与消差**：共完成 **{triage['total_diffs']}** 项核心差异定性（含历史错报/加工逻辑错/人为调表/手工台账缺失/时点差异），已通过专用补录台账物化消差 **{resolved_cnt}** 项。",
+                f"- **专用补录台账与过程资产**：已构建专用补录台账 **{ledgers}** 套，沉淀跨项目可复用过程资产 **{assets}** 项。",
+                "- **下周重点**：完成剩余待确认差异的行方风控签批与监管局说明函报备，推进全量报文出包与投产割接演练。",
+            ]
+        )
+        return {
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "markdown": md,
+            "roi": roi,
+        }

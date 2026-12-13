@@ -38,9 +38,13 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
   );
   const [extractRes, setExtractRes] = useState<any>(null);
   const [schemaVerifyRes, setSchemaVerifyRes] = useState<any>(null);
+  const [generatedEtl, setGeneratedEtl] = useState<any>(null);
+  const [etlDialect, setEtlDialect] = useState('GaussDB/PG');
   const [adoptedIds, setAdoptedIds] = useState<Record<string, boolean>>({});
   const [roi, setRoi] = useState<any>(null);
   const [materializeMsg, setMaterializeMsg] = useState('');
+  const [remediationMsg, setRemediationMsg] = useState('');
+  const [weeklyBrief, setWeeklyBrief] = useState<any>(null);
 
   // Pillar 2: Policy -> DQ Rules & Governance
   const [policyText, setPolicyText] = useState(
@@ -131,6 +135,28 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
       mappings: extractRes.mappings,
     });
     setSchemaVerifyRes(res);
+  };
+
+  const handleGenerateEtlFromInterview = async () => {
+    if (!extractRes?.mappings) return;
+    const res = await apiPost('/api/core-prod/interview/generate-etl', {
+      mappings: extractRes.mappings,
+      target_table: extractRes.target_table || 'rpt_east5_xdjj',
+      dialect: etlDialect,
+    });
+    setGeneratedEtl(res);
+  };
+
+  const handleDispatchDiffRemediation = async () => {
+    const res = await apiPost<any>('/api/core-prod/diff/dispatch-remediation', {});
+    setRemediationMsg(
+      `已按根因精准分流派发 ${res.dispatched_count} 条整改工单（自动跳过 ${res.skipped_historical_errors} 条历史错报，仅需说明函报备）！`
+    );
+  };
+
+  const handleLoadWeeklyBrief = async () => {
+    const res = await apiGet('/api/core-prod/weekly-brief');
+    setWeeklyBrief(res);
   };
 
   const handleMaterializeLedger = async (ledgerId: string) => {
@@ -227,7 +253,7 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-            SDD v62.0 全文件闭环版
+            SDD v63.0 全链路智能协同版
           </span>
         </div>
         <p className="text-xs text-slate-500 mt-1">
@@ -343,15 +369,43 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-sm font-semibold text-slate-800">AI 抽取的 IT-Mapping 草案清单</h3>
-                  <button
-                    onClick={handleVerifySchema}
-                    className="px-3 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
-                  >
-                    物理数仓 Schema 实证探活 (v61)
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={etlDialect}
+                      onChange={(e) => setEtlDialect(e.target.value)}
+                      className="text-xs border border-slate-200 rounded-md px-2 py-1 bg-slate-50"
+                    >
+                      <option value="GaussDB/PG">GaussDB / PG</option>
+                      <option value="Oracle/DM8">Oracle / 达梦 DM8</option>
+                      <option value="Hive/SparkSQL">Hive / SparkSQL</option>
+                      <option value="DuckDB">DuckDB</option>
+                    </select>
+                    <button
+                      onClick={handleGenerateEtlFromInterview}
+                      className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+                    >
+                      一键直出 ETL SQL (v63)
+                    </button>
+                    <button
+                      onClick={handleVerifySchema}
+                      className="px-3 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium cursor-pointer"
+                    >
+                      物理数仓 Schema 实证探活
+                    </button>
+                  </div>
                 </div>
+                {generatedEtl && (
+                  <div className="mb-3 space-y-1">
+                    <div className="text-xs font-semibold text-slate-700">
+                      已自动编译 {generatedEtl.dialect} 生产级 ETL（{generatedEtl.field_count} 字段）：
+                    </div>
+                    <pre className="text-[11px] font-mono bg-slate-900 text-emerald-300 p-3 rounded-lg overflow-x-auto">
+                      {generatedEtl.etl_sql}
+                    </pre>
+                  </div>
+                )}
                 {schemaVerifyRes && (
                   <div className="mb-3 p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900">
                     物理 Schema 实证完成：共核验 {schemaVerifyRes.total_checked} 项，数仓实证存在 {schemaVerifyRes.verified_in_db} 项（实证准确度 {schemaVerifyRes.empirical_accuracy_pct}%）。
@@ -439,13 +493,22 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 <div className="text-sm font-semibold text-slate-800">
                   已编译执行 {dqRes.compiled_rule_count} 条规则 · 检出 <span className="text-rose-600">{dqRes.total_governance_issues}</span> 笔监管数据治理问题
                 </div>
-                <button
-                  onClick={handleDispatchTickets}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>一键派发数据治理工单</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="/api/core-prod/policy/export-rules.sql"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>导出检核规则 .sql</span>
+                  </a>
+                  <button
+                    onClick={handleDispatchTickets}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>一键派发数据治理工单</span>
+                  </button>
+                </div>
               </div>
               {dispatchMsg && (
                 <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg flex items-center gap-1.5">
@@ -480,14 +543,28 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
               <h2 className="text-sm font-semibold text-slate-800">
                 数据测试差异五维智能定性（区分：历史报错 / 加工逻辑错 / 人为考核调表 / 线下手工台账缺失 / 时点差异）
               </h2>
-              <a
-                href="/api/core-prod/diff/explanation-letter.docx"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
-              >
-                <FileDown className="w-3.5 h-3.5" />
-                <span>导出监管局正式说明函 (.docx)</span>
-              </a>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleDispatchDiffRemediation}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>按根因智能分流派单 (v63)</span>
+                </button>
+                <a
+                  href="/api/core-prod/diff/explanation-letter.docx"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>导出监管局正式说明函 (.docx)</span>
+                </a>
+              </div>
             </div>
+            {remediationMsg && (
+              <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg">
+                {remediationMsg}
+              </div>
+            )}
             <div className="space-y-2.5">
               {(triage?.cases || []).map((c: any) => (
                 <div key={c.diff_id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs">
@@ -701,14 +778,27 @@ export function CoreProductivityView({ refreshKey }: { refreshKey: number }) {
                 自动提取沙箱中最新的访谈 Mapping、发文治理结果、五维差异定性与补录台账 DDL，直接生成标准 `.docx` 交付文档。
               </p>
             </div>
-            <a
-              href="/api/core-prod/docs/bundle.zip"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-2xs"
-            >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>6 合 1 全部交付文档一键打包 (.zip)</span>
-            </a>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleLoadWeeklyBrief}
+                className="px-3 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-medium cursor-pointer"
+              >
+                生成一页纸周报速报 (v63)
+              </button>
+              <a
+                href="/api/core-prod/docs/bundle.zip"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-2xs"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>6 合 1 全部交付文档一键打包 (.zip)</span>
+              </a>
+            </div>
           </div>
+          {weeklyBrief && (
+            <pre className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5 whitespace-pre-wrap text-slate-700 font-sans">
+              {weeklyBrief.markdown}
+            </pre>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {docTemplates.map((tpl: any) => (
               <div key={tpl.doc_type} className="p-4 rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 flex flex-col justify-between gap-3">
