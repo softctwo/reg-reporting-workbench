@@ -48,6 +48,7 @@ from app.sandbox.asr_optimizer import BankingAsrOptimizer
 from app.sandbox.ai_intelligence import AiIntelligenceEngine
 from app.sandbox.production_bridge import ProductionBridgeEngine
 from app.sandbox.enterprise_governance_v2 import EnterpriseGovernanceV2Engine
+from app.sandbox.v3_precheck_engine import PreSubmissionV3Engine
 from app.sandbox.warehouse import SandboxWarehouse
 from app.sandbox.wbs_planner import WbsPlannerEngine
 
@@ -112,10 +113,11 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
     asr_opt = BankingAsrOptimizer(warehouse, state_store)
     ai_intelligence = AiIntelligenceEngine(llm, asr_opt, core_prod, delivery_collab, state_store)
     prod_bridge = ProductionBridgeEngine(warehouse, state_store, core_prod)
-    auth_mgr = BankingAuthManager()
+    auth_mgr = BankingAuthManager(state_store=state_store)
     job_queue = AsyncJobQueue(max_workers=4)
     backup_ops = BackupAndAuditOps(state_store, audit)
     enterprise_v2 = EnterpriseGovernanceV2Engine(warehouse, state_store, audit, job_queue)
+    precheck_v3 = PreSubmissionV3Engine(warehouse, state_store)
 
     audit.record(
         actor="system",
@@ -213,6 +215,7 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "job_queue": job_queue,
                 "backup_ops": backup_ops,
                 "enterprise_v2": enterprise_v2,
+                "precheck_v3": precheck_v3,
             }
         )
     )

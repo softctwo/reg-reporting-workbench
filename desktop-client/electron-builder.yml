@@ -1,0 +1,21 @@
+appId: com.regpilot.banking.workbench
+productName: RegPilot 3.0 监管报送项目实施工作台
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+mac:
+  category: public.app-category.finance
+  target:
+    - dmg
+    - zip
+win:
+  target:
+    - nsis
+    - portable
+linux:
+  target:
+    - AppImage
+    - deb

@@ -1,6 +1,11 @@
-# RegPilot 2.0 · 监管报送项目实施工作台（SDD v120.0 GA 商业化旗舰正式版）
+# RegPilot 3.0 · 监管报送项目实施工作台（SDD v140.0 GA 商业化终极发行版）
 
-面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **187+ 生产级 OpenAPI 接口**、**金融级 HS256 JWT 认证与等保三级自查**、**异步后台任务队列**、**四级报送审批流**、**Prometheus `/api/metrics` 可观测性**、**离线 Docker Compose & 信创 ARM64 K8s Helm 部署套件** 与 **13 份 SDD Agent YAML 契约**。
+面向商业银行监管报送项目（1104 / EAST 5.0 / 人行金融基础数据 / 新CAR / IMAS / 二代征信）驻场实施团队的全链路 AI Agent 工作台，采用 **服务端安全沙箱（Server Sandbox） + 客户端桌面办公智能体（Desktop Client）** 双端隔离架构，提供 **196+ 生产级 OpenAPI 接口**、**SQLite 持久化用户与防爆破锁定**、**报送前五维预检绿码合格证**、**银行监管领域三层 ASR 增强与 LoRA 微调套件**、**离线 Docker Compose / 信创 ARM64 K8s Helm / Electron 桌面打包** 与 **13 份 SDD Agent YAML 契约**。
+
+## v121.0 ~ v140.0 GA · RegPilot 3.0 四大工程收官
+- **工程一（v121–v125）· 持久化账号安全 & 前端实战补全**：SQLite 持久化用户库（动态建号、自助改密、禁启用、5 次输错自动锁定 15 分钟 HTTP 423）、企业 LDAP/企微/IAM SSO 适配层；前端正式上线 **双 CSV 真实大表主键对账台** 与 **交互式 ASR 语料并排校对台**。
+- **工程二（v126–v130）· 报送前五维预检绿码 & 窗口指挥大屏**：上传监管专网前一键跑完主键唯一/非空/精度非负/国标码值/总分勾稽五维硬检核并颁发带 SHA-256 编号的《准予报送绿码合格证》；提供城商行/农商行同业基准对标与四大制度窗口期倒计时红黄绿灯大屏。
+- **工程三 & 四（v131–v140 GA）· 桌面打包、环境自检 CLI 与真进程冒烟验收**：交付 `desktop-client/electron-builder.yml`（macOS `.dmg` / Windows `.exe`）、`scripts/regpilot_doctor.py` 现场环境体检 CLI、`scripts/smoke_e2e.py` 真进程 `uvicorn` 端到端冒烟验收脚本。
 
 ## v106.0 ~ v120.0 GA · RegPilot 2.0 战役二 ~ 四全链路收官
 - **战役二（v106–v110）· 真驱动实装**：远程 HTTP ASR（`REGPILOT_ASR_URL`）真实推理调用与热词透传；外部 SQLite/DuckDB 只读 DSN 真实探活连接；前端补齐双 CSV 大表对账与语料校对闭环。

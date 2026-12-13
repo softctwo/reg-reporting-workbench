@@ -11,9 +11,10 @@ import { TopStatusBanners } from '../views/core-prod/TopStatusBanners';
 import { ProductionSuiteDrawer } from '../views/core-prod/ProductionSuiteDrawer';
 import { BranchPortalView } from '../views/BranchPortalView';
 import { AuthAndJobsModal } from '../components/AuthAndJobsModal';
+import { V3WorkbenchPanels } from '../views/core-prod/V3WorkbenchPanels';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v120.0 badge, project isolation & RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v140.0 badge, project isolation & RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     const onChangeProject = vi.fn();
@@ -38,7 +39,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v120.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v140.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -283,5 +284,13 @@ describe('RegPilot Desktop Workbench Components', () => {
     fireEvent.click(screen.getByText(/异步任务队列 & 热备恢复/));
     expect(screen.getByText(/创建 SQLite 热备快照/)).toBeTruthy();
     expect(screen.getByText(/导出 SHA-256 审计 CSV/)).toBeTruthy();
+  });
+
+  it('renders RegPilot 3.0 V3WorkbenchPanels with dual CSV reconcile, corpus studio & precheck gate (v140)', () => {
+    render(<V3WorkbenchPanels />);
+    expect(screen.getByText(/RegPilot 3.0 实战指挥台/)).toBeTruthy();
+    expect(screen.getByText(/一键跑报送前五维预检绿码/)).toBeTruthy();
+    expect(screen.getByText(/双 CSV 真实大表主键对齐对账台/)).toBeTruthy();
+    expect(screen.getByText(/打开 ASR 语料并排校对台/)).toBeTruthy();
   });
 });

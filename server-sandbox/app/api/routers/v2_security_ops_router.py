@@ -42,9 +42,11 @@ def build_v2_security_ops_router(ctx: Dict[str, Any]) -> APIRouter:
     @r.post("/auth/login")
     def auth_login(body: LoginBody) -> Dict[str, Any]:
         res = auth_mgr.authenticate(body.username, body.password)
-        if not res:
-            audit.record(body.username, "AUTH_LOGIN_FAILED", "/api/auth/login", "UNAUTHORIZED", {})
-            raise HTTPException(status_code=401, detail="用户名或密码错误")
+        if not res.get("ok"):
+            code = int(res.get("code", 401))
+            act = "AUTH_ACCOUNT_LOCKED" if code == 423 else "AUTH_LOGIN_FAILED"
+            audit.record(body.username, act, "/api/auth/login", str(code), {"error": res.get("error", "")})
+            raise HTTPException(status_code=code, detail=res.get("error", "用户名或密码错误"))
         audit.record(body.username, "AUTH_LOGIN_SUCCESS", "/api/auth/login", res["user"]["role"], {})
         return res
 

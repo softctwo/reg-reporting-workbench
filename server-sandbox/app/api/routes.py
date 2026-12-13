@@ -1158,4 +1158,8 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     from app.api.routers.v2_enterprise_router import build_v2_enterprise_router
     r.include_router(build_v2_enterprise_router(ctx))
 
+    # --- v121.0 ~ v140.0: RegPilot 3.0 Persistent Auth, Pre-Submission Green-Code Gate & Window Board ---
+    from app.api.routers.v3_platform_router import build_v3_platform_router
+    r.include_router(build_v3_platform_router(ctx))
+
     return r

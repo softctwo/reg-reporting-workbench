@@ -18,6 +18,7 @@ import { apiGet, apiPost } from '../api/client';
 import { AsrWorkbenchPanel } from './core-prod/AsrWorkbenchPanel';
 import { TopStatusBanners } from './core-prod/TopStatusBanners';
 import { ProductionSuiteDrawer } from './core-prod/ProductionSuiteDrawer';
+import { V3WorkbenchPanels } from './core-prod/V3WorkbenchPanels';
 
 type PillarTab = 'interview' | 'policy_dq' | 'diff_ledger' | 'assets' | 'docs';
 
@@ -461,7 +462,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v120.0 · RegPilot 2.0 GA（187+ API）
+              SDD v140.0 · RegPilot 3.0 GA（196+ API）
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1432,6 +1433,9 @@ export function CoreProductivityView({
           setSchemaVerifyRes(data.schema_verification);
         }}
       />
+
+      {/* RegPilot 3.0 (v121-v140 GA): Dual CSV Reconcile, ASR Corpus Studio & Pre-Submission Green-Code Gate */}
+      <V3WorkbenchPanels />
     </div>
   );
 }
