@@ -85,6 +85,8 @@ export function CoreProductivityView({
   const [assetStats, setAssetStats] = useState<any>(null);
   const [assetQuery, setAssetQuery] = useState('');
   const [harvestMsg, setHarvestMsg] = useState('');
+  const [newBankName, setNewBankName] = useState('江南农村商业银行');
+  const [newBankType, setNewBankType] = useState('农商行');
 
   // Pillar 5: Delivery Doc Factory
   const [docTemplates, setDocTemplates] = useState<any[]>([]);
@@ -325,6 +327,18 @@ export function CoreProductivityView({
     await loadAssets();
   };
 
+  const handleBootstrapBank = async () => {
+    if (!newBankName.trim()) return;
+    const res = await apiPost<any>('/api/core-prod/bootstrap-bank', {
+      bank_name: newBankName.trim(),
+      bank_type: newBankType,
+      regimes: ['1104', 'EAST 5.0', '人行金数'],
+    });
+    setHarvestMsg(res.message);
+    await loadAssets();
+    apiGet('/api/core-prod/roi').then(setRoi).catch(() => {});
+  };
+
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -332,7 +346,7 @@ export function CoreProductivityView({
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">AI 实施五大核心生产力中心</h1>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-600 text-white font-medium">
-              SDD v78.0 · 135+ API 旗舰里程碑
+              SDD v79.0 · 136+ API 旗舰里程碑
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -1014,6 +1028,31 @@ export function CoreProductivityView({
                 导出 JSON 资产包
               </a>
             </div>
+          </div>
+          {/* v79 New Bank Bootstrapper */}
+          <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-indigo-900">🚀 新银行冷启动向导 (v79)：</span>
+            <input
+              value={newBankName}
+              onChange={(e) => setNewBankName(e.target.value)}
+              placeholder="输入新银行名称"
+              className="border border-indigo-200 rounded-md px-2.5 py-1 bg-white w-44"
+            />
+            <select
+              value={newBankType}
+              onChange={(e) => setNewBankType(e.target.value)}
+              className="border border-indigo-200 rounded-md px-2 py-1 bg-white"
+            >
+              <option value="城商行">城商行</option>
+              <option value="农商行">农商行</option>
+              <option value="股份制银行">股份制银行</option>
+            </select>
+            <button
+              onClick={handleBootstrapBank}
+              className="px-3 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+            >
+              一键复用资产并冷启动新项目
+            </button>
           </div>
           {harvestMsg && (
             <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg">

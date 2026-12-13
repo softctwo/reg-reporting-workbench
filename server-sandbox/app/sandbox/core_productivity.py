@@ -1629,3 +1629,32 @@ class CoreProductivityEngine:
             "download_url": "/api/core-prod/ultimate-delivery-pack.zip",
             "groups": items,
         }
+
+    def bootstrap_new_bank_project(
+        self,
+        bank_name: str,
+        bank_type: str = "城商行",
+        regimes: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """v79.0: 新银行项目冷启动向导 — 自动创建项目空间并从过程资产库一键继承复用资产。"""
+        reg_list = regimes or ["1104", "EAST 5.0", "人行金数"]
+        proj = self.tickets.create_project(
+            name=f"{bank_name} 监管报送实施项目",
+            bank_type=bank_type,
+            regimes=reg_list,
+        )
+        assets = self.list_reusable_assets()["assets"]
+        inherited: List[str] = []
+        for a in assets:
+            a["reuse_count"] = int(a.get("reuse_count", 0)) + 1
+            inherited.append(a["title"])
+        self.store.set_kv("v60_reusable_assets", assets)
+        est_saved_days = round(len(inherited) * 3.5, 1)
+        return {
+            "project": proj,
+            "bank_type": bank_type,
+            "inherited_asset_count": len(inherited),
+            "inherited_assets": inherited[:6],
+            "estimated_headstart_man_days": est_saved_days,
+            "message": f"已为【{bank_name}】完成冷启动初始化，自动继承 {len(inherited)} 项过程资产，预计提前节省 {est_saved_days} 人天！",
+        }

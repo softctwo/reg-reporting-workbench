@@ -240,6 +240,13 @@ def test_v60_five_pillar_core_productivity(tmp_path: Path):
     inv = client.get("/api/core-prod/delivery-inventory").json()
     assert inv["total_files"] == 19 and len(inv["groups"]) == 5
 
-    # OpenAPI endpoint count now >= 135!
+    # v79.0 New Bank Project Bootstrapper with automatic asset reuse (136+ OpenAPI!)
+    boot = client.post(
+        "/api/core-prod/bootstrap-bank",
+        json={"bank_name": "江南农村商业银行", "bank_type": "农商行", "regimes": ["1104", "EAST 5.0"]},
+    ).json()
+    assert boot["inherited_asset_count"] >= 4 and boot["estimated_headstart_man_days"] >= 14.0
+
+    # OpenAPI endpoint count now >= 136!
     openapi = client.get("/openapi.json").json()
-    assert len(openapi["paths"]) >= 135
+    assert len(openapi["paths"]) >= 136

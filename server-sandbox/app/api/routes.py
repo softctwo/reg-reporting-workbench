@@ -263,6 +263,12 @@ class InterviewGenerateEtlBody(BaseModel):
     dialect: str = "GaussDB/PG"
 
 
+class BootstrapBankBody(BaseModel):
+    bank_name: str
+    bank_type: str = "城商行"
+    regimes: Optional[List[str]] = None
+
+
 class RollbackBody(BaseModel):
     host_id: str
     target_version: str = "reg-platform-v5.4.1-2026Q3"
@@ -1667,5 +1673,11 @@ def register_routes(ctx: Dict[str, Any]) -> APIRouter:
     @r.get("/core-prod/delivery-inventory")
     def cp_delivery_inventory() -> Dict[str, Any]:
         return core_prod.get_delivery_inventory()
+
+    @r.post("/core-prod/bootstrap-bank")
+    def cp_bootstrap_bank(body: BootstrapBankBody) -> Dict[str, Any]:
+        res = core_prod.bootstrap_new_bank_project(body.bank_name, body.bank_type, body.regimes)
+        audit.record("desktop-user", "BOOTSTRAP_NEW_BANK", body.bank_name, "SUCCESS", {"inherited": res["inherited_asset_count"]})
+        return res
 
     return r
