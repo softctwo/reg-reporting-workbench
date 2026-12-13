@@ -34,6 +34,10 @@ from app.sandbox.reporting_calendar import ReportingCalendarManager
 from app.sandbox.rule_studio import DynamicRuleStudio
 from app.sandbox.sql_console import SqlSandboxConsole
 from app.sandbox.ssh_deploy import SshDeployEngine
+from app.sandbox.specialized_reg import SpecializedRegEngine
+from app.sandbox.etl_engineering import EtlEngineeringEngine
+from app.sandbox.delivery_collab import DeliveryCollabEngine
+from app.sandbox.smart_patrol import SmartPatrolEngine
 from app.sandbox.warehouse import SandboxWarehouse
 from app.sandbox.wbs_planner import WbsPlannerEngine
 
@@ -90,6 +94,10 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
         audit=audit,
     )
     exec_ops = ExecutiveOpsEngine(delivery_kit, project_tickets, mapping_catalog, audit)
+    specialized_reg = SpecializedRegEngine(warehouse)
+    etl_eng = EtlEngineeringEngine(warehouse)
+    delivery_collab = DeliveryCollabEngine(state_store, project_tickets)
+    smart_patrol = SmartPatrolEngine(warehouse, specs, reg_analytics, specialized_reg, delivery_collab, audit)
 
     audit.record(
         actor="system",
@@ -143,6 +151,10 @@ def create_app(db_path: Optional[Path] = None) -> FastAPI:
                 "data_gov": data_gov,
                 "ops_suite": ops_suite,
                 "exec_ops": exec_ops,
+                "specialized_reg": specialized_reg,
+                "etl_eng": etl_eng,
+                "delivery_collab": delivery_collab,
+                "smart_patrol": smart_patrol,
             }
         )
     )

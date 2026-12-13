@@ -6,6 +6,7 @@ export type ModuleId =
   | 'wbs_planner'
   | 'expert_toolkit'
   | 'reg_analytics_ops'
+  | 'specialized_eng'
   | 'sql_console'
   | 'ticket_board'
   | 'packet_db'

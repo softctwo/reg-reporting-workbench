@@ -7,7 +7,7 @@ import { LineageSvgGraph } from '../components/LineageSvgGraph';
 import { CommandPalette } from '../components/CommandPalette';
 
 describe('RegPilot Desktop Workbench Components', () => {
-  it('renders TopBar with sandbox health, SDD v32.0 badge and RBAC switcher', () => {
+  it('renders TopBar with sandbox health, SDD v52.0 badge and RBAC switcher', () => {
     const onOpenSpecs = vi.fn();
     const onChangeRole = vi.fn();
     render(
@@ -29,7 +29,7 @@ describe('RegPilot Desktop Workbench Components', () => {
         onOpenLlmSettings={vi.fn()}
       />
     );
-    expect(screen.getByText(/SDD v32.0/)).toBeTruthy();
+    expect(screen.getByText(/SDD v52.0/)).toBeTruthy();
     expect(screen.getByText(/13 Agents/)).toBeTruthy();
     fireEvent.click(screen.getByText('SDD 规范契约'));
     expect(onOpenSpecs).toHaveBeenCalledTimes(1);
@@ -44,6 +44,8 @@ describe('RegPilot Desktop Workbench Components', () => {
     expect(onSelect).toHaveBeenCalledWith('enterprise_mappings');
     fireEvent.click(screen.getByText('报送报文出包 & DB探活'));
     expect(onSelect).toHaveBeenCalledWith('packet_db');
+    fireEvent.click(screen.getByText('专题监管与工程治理'));
+    expect(onSelect).toHaveBeenCalledWith('specialized_eng');
   });
 
   it('displays raw YAML spec inside SpecBrowserModal', () => {

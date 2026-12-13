@@ -19,6 +19,7 @@ import {
   CalendarClock,
   TerminalSquare,
   Activity,
+  Landmark,
 } from 'lucide-react';
 import type { ModuleId } from '../types';
 
@@ -45,6 +46,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'wbs_planner', label: 'AI 排期与 WBS 甘特图', agentBadge: 'WBS', icon: CalendarRange },
       { id: 'expert_toolkit', label: '专家实施工具箱 (7合1)', agentBadge: 'PRO', icon: ClipboardCheck },
       { id: 'reg_analytics_ops', label: '监管分析与运营中心', agentBadge: 'v32', icon: Activity },
+      { id: 'specialized_eng', label: '专题监管与工程治理', agentBadge: 'v52', icon: Landmark },
       { id: 'ticket_board', label: '多项目与缺陷工单看板', agentBadge: 'PMO', icon: Kanban },
       { id: 'sql_console', label: '沙箱 SQL 探查台', agentBadge: 'SQL', icon: Terminal },
     ],
